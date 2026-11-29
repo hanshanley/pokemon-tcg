@@ -68,13 +68,13 @@ The two datasets are never added together.
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 6,497 | 3,322 |
 | 2 | Ponyta | 1,633 | 367 |
-| 3 | Mewtwo | 1,469 | 651 |
+| 3 | Mewtwo | 1,467 | 649 |
 | 4 | Gengar | 1,422 | 447 |
-| 5 | Eevee | 1,041 | 687 |
-| 6 | Meowth | 873 | 623 |
-| 7 | Charizard | 733 | 551 |
-| 8 | Rayquaza | 732 | 506 |
-| 9 | Mew | 658 | 426 |
+| 5 | Eevee | 1,038 | 684 |
+| 6 | Meowth | 872 | 622 |
+| 7 | Charizard | 731 | 549 |
+| 8 | Rayquaza | 731 | 505 |
+| 9 | Mew | 657 | 425 |
 | 10 | Psyduck | 652 | 276 |
 
 <!-- END POKEMON LEADERBOARD -->
