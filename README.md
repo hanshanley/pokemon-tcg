@@ -68,12 +68,12 @@ The two datasets are never added together.
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 6,495 | 3,320 |
 | 2 | Ponyta | 1,633 | 367 |
-| 3 | Mewtwo | 1,466 | 648 |
+| 3 | Mewtwo | 1,465 | 647 |
 | 4 | Gengar | 1,422 | 447 |
 | 5 | Eevee | 1,036 | 682 |
 | 6 | Meowth | 872 | 622 |
-| 7 | Charizard | 731 | 549 |
-| 8 | Rayquaza | 731 | 505 |
+| 7 | Rayquaza | 731 | 505 |
+| 8 | Charizard | 730 | 548 |
 | 9 | Mew | 656 | 424 |
 | 10 | Psyduck | 652 | 276 |
 
