@@ -62,20 +62,20 @@ The two datasets are never added together.
 
 <!-- BEGIN POKEMON LEADERBOARD -->
 
-**2026-11-26** (TCGplayer source date; verified catalog sweep) · ranked by reported units sold.
+**2026-11-27** (TCGplayer source date; verified catalog sweep) · ranked by reported units sold.
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 6,472 | 3,302 |
-| 2 | Ponyta | 1,632 | 366 |
-| 3 | Mewtwo | 1,461 | 643 |
-| 4 | Gengar | 1,237 | 436 |
-| 5 | Eevee | 1,029 | 678 |
-| 6 | Meowth | 864 | 619 |
-| 7 | Rayquaza | 731 | 505 |
-| 8 | Charizard | 723 | 545 |
-| 9 | Mew | 652 | 421 |
-| 10 | Psyduck | 652 | 276 |
+| 1 | Pikachu | 19,473 | 9,802 |
+| 2 | Eevee | 4,660 | 1,920 |
+| 3 | Gengar | 4,099 | 1,743 |
+| 4 | Meowth | 2,712 | 1,788 |
+| 5 | Mewtwo | 2,694 | 1,794 |
+| 6 | Charizard | 2,547 | 1,941 |
+| 7 | Mew | 2,254 | 1,526 |
+| 8 | Umbreon | 2,251 | 1,117 |
+| 9 | Charmander | 2,249 | 877 |
+| 10 | Snorlax | 1,936 | 912 |
 
 <!-- END POKEMON LEADERBOARD -->
 
