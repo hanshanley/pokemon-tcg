@@ -73,8 +73,8 @@ The two datasets are never added together.
 | 5 | Eevee | 1,036 | 682 |
 | 6 | Meowth | 872 | 622 |
 | 7 | Rayquaza | 731 | 505 |
-| 8 | Charizard | 730 | 548 |
-| 9 | Mew | 656 | 424 |
+| 8 | Charizard | 729 | 547 |
+| 9 | Mew | 655 | 423 |
 | 10 | Psyduck | 652 | 276 |
 
 <!-- END POKEMON LEADERBOARD -->
