@@ -71,7 +71,7 @@ The two datasets are never added together.
 | 3 | Gengar | 4,041 | 1,722 |
 | 4 | Meowth | 2,693 | 1,774 |
 | 5 | Mewtwo | 2,666 | 1,774 |
-| 6 | Charizard | 2,528 | 1,927 |
+| 6 | Charizard | 2,527 | 1,926 |
 | 7 | Mew | 2,228 | 1,514 |
 | 8 | Umbreon | 2,228 | 1,107 |
 | 9 | Charmander | 2,097 | 865 |
