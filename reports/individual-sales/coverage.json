@@ -1,30 +1,30 @@
 {
   "source": "tcgplayer-public-individual-sales",
-  "generated_at": "2026-11-29T18:12:46.688Z",
-  "records": 337,
-  "units": 386,
-  "item_sales_cents": 7425773,
+  "generated_at": "2026-11-30T00:44:22.943Z",
+  "records": 349,
+  "units": 401,
+  "item_sales_cents": 7933001,
   "first_sale_utc": "2026-10-13T08:48:19.327Z",
-  "last_sale_utc": "2026-11-29T17:49:32.460Z",
-  "observed_at": "2026-11-29T18:12:45.055Z",
-  "item_sales_usd": 74257.73,
-  "last_successful_check_at": "2026-11-29T18:12:45.055Z",
+  "last_sale_utc": "2026-11-30T00:09:57.507Z",
+  "observed_at": "2026-11-30T00:44:21.619Z",
+  "item_sales_usd": 79330.01,
+  "last_successful_check_at": "2026-11-30T00:44:21.619Z",
   "scope": "Bounded public captures of the checkpoint products, not the whole Pokemon catalog.",
   "products": [
     {
       "product_id": 42382,
       "name": "Charizard",
       "status": "partial",
-      "last_collected": "2026-11-29T18:12:32.833Z",
+      "last_collected": "2026-11-30T00:42:58.966Z",
       "rows_seen": 5,
-      "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
-      "possible_gap_collections": 3
+      "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity. No overlap with saved history; sales between collections may be missing.",
+      "possible_gap_collections": 4
     },
     {
       "product_id": 565879,
       "name": "Pikachu",
       "status": "partial",
-      "last_collected": "2026-11-29T18:12:36.450Z",
+      "last_collected": "2026-11-30T00:43:26.046Z",
       "rows_seen": 5,
       "warning": "The site requires sign-in for additional history. Scope: website default filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
       "possible_gap_collections": 0
@@ -33,16 +33,16 @@
       "product_id": 565606,
       "name": "Surging Sparks Booster Box",
       "status": "partial",
-      "last_collected": "2026-11-29T18:12:40.612Z",
+      "last_collected": "2026-11-30T00:43:53.849Z",
       "rows_seen": 5,
-      "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
-      "possible_gap_collections": 4
+      "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity. No overlap with saved history; sales between collections may be missing.",
+      "possible_gap_collections": 5
     },
     {
       "product_id": 246708,
       "name": "Trevenant VMAX",
       "status": "partial",
-      "last_collected": "2026-11-29T18:12:45.055Z",
+      "last_collected": "2026-11-30T00:44:21.619Z",
       "rows_seen": 5,
       "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
       "possible_gap_collections": 4
