@@ -74,7 +74,7 @@ The two datasets are never added together.
 | 6 | Charizard | 2,545 | 1,939 |
 | 7 | Mew | 2,253 | 1,525 |
 | 8 | Umbreon | 2,251 | 1,117 |
-| 9 | Charmander | 2,240 | 873 |
+| 9 | Charmander | 2,239 | 872 |
 | 10 | Snorlax | 1,935 | 911 |
 
 <!-- END POKEMON LEADERBOARD -->
