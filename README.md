@@ -75,7 +75,7 @@ The two datasets are never added together.
 | 7 | Mew | 1,275 | 812 |
 | 8 | Rayquaza | 1,247 | 497 |
 | 9 | Mimikyu | 1,244 | 500 |
-| 10 | Umbreon | 1,194 | 630 |
+| 10 | Umbreon | 1,193 | 629 |
 
 <!-- END POKEMON LEADERBOARD -->
 
