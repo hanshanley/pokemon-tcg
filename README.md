@@ -73,7 +73,7 @@ The two datasets are never added together.
 | 5 | Gengar | 1,394 | 814 |
 | 6 | Charizard | 1,313 | 1,057 |
 | 7 | Mew | 1,289 | 820 |
-| 8 | Mimikyu | 1,255 | 510 |
+| 8 | Mimikyu | 1,254 | 509 |
 | 9 | Rayquaza | 1,250 | 499 |
 | 10 | Umbreon | 1,221 | 640 |
 
