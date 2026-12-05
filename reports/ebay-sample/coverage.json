@@ -8,6 +8,7 @@
   "sample_rows": 900,
   "distinct_listings": 255,
   "last_capture_at": "2026-12-04T09:01:16.373Z",
+  "freshness": "stale",
   "first_sold_date": "2026-10-24",
   "last_sold_date": "2026-12-03",
   "coverage": "Rotating public sample; not the complete provider dataset, all eBay sales, or TCGplayer sales. Distinct listing ID and sale date pairs, not units or unique transactions.",

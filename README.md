@@ -91,8 +91,10 @@ rotating Jsonify sample, not the entire market. The scheduled job preserves
 [every retained observation](reports/ebay-sample/observations.csv) and
 [all distinct listing/date pairs](reports/ebay-sample/listings.csv).
 See the [capture date and coverage](reports/ebay-sample/coverage.json).
-If the newest capture is more than 30 hours old, the job fails instead of
-republishing the archive as fresh.
+If the newest capture is more than 30 hours old, coverage is marked `stale`
+and the workflow warns that the provider is delayed. Valid historical samples
+are still retained; their original capture timestamps are never refreshed.
+Invalid or future-dated captures still fail without changing the reports.
 Listing counts are not card quantities or transactions; displayed prices
 can include asking prices for undisclosed offers. This sample is never merged
 with TCGplayer.
