@@ -70,7 +70,7 @@ The two datasets are never added together.
 | 2 | Eevee | 1,476 | 814 |
 | 3 | Mewtwo | 1,420 | 769 |
 | 4 | Gengar | 1,291 | 510 |
-| 5 | Charizard | 1,181 | 768 |
+| 5 | Charizard | 1,180 | 767 |
 | 6 | Mew | 1,053 | 683 |
 | 7 | Meowth | 933 | 607 |
 | 8 | Espeon | 869 | 373 |
