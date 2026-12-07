@@ -71,7 +71,7 @@ The two datasets are never added together.
 | 3 | Gengar | 980 | 540 |
 | 4 | Mewtwo | 940 | 656 |
 | 5 | Meowth | 881 | 642 |
-| 6 | Slowpoke | 880 | 253 |
+| 6 | Slowpoke | 879 | 252 |
 | 7 | Charizard | 812 | 659 |
 | 8 | Umbreon | 802 | 415 |
 | 9 | Mew | 776 | 527 |
