@@ -73,7 +73,7 @@ The two datasets are never added together.
 | 5 | Meowth | 881 | 642 |
 | 6 | Slowpoke | 879 | 252 |
 | 7 | Charizard | 812 | 659 |
-| 8 | Umbreon | 802 | 415 |
+| 8 | Umbreon | 801 | 414 |
 | 9 | Mew | 776 | 527 |
 | 10 | Espeon | 684 | 357 |
 
