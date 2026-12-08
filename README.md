@@ -69,13 +69,13 @@ The two datasets are never added together.
 | 1 | Pikachu | 8,135 | 4,208 |
 | 2 | Eevee | 1,617 | 834 |
 | 3 | Mewtwo | 1,041 | 641 |
-| 4 | Gengar | 935 | 534 |
+| 4 | Gengar | 934 | 533 |
 | 5 | Meowth | 923 | 662 |
 | 6 | Mew | 760 | 527 |
-| 7 | Mimikyu | 758 | 357 |
+| 7 | Mimikyu | 756 | 355 |
 | 8 | Snorlax | 706 | 383 |
 | 9 | Charizard | 691 | 577 |
-| 10 | Greninja | 669 | 480 |
+| 10 | Umbreon | 668 | 434 |
 
 <!-- END POKEMON LEADERBOARD -->
 
