@@ -74,7 +74,7 @@ The two datasets are never added together.
 | 6 | Mew | 756 | 524 |
 | 7 | Mimikyu | 755 | 354 |
 | 8 | Snorlax | 705 | 382 |
-| 9 | Charizard | 691 | 577 |
+| 9 | Charizard | 690 | 576 |
 | 10 | Umbreon | 665 | 432 |
 
 <!-- END POKEMON LEADERBOARD -->
