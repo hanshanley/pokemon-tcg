@@ -70,11 +70,11 @@ The two datasets are never added together.
 | 2 | Eevee | 1,611 | 830 |
 | 3 | Mewtwo | 1,039 | 639 |
 | 4 | Gengar | 934 | 533 |
-| 5 | Meowth | 918 | 659 |
+| 5 | Meowth | 917 | 658 |
 | 6 | Mew | 756 | 524 |
 | 7 | Mimikyu | 755 | 354 |
 | 8 | Snorlax | 705 | 382 |
-| 9 | Charizard | 690 | 576 |
+| 9 | Charizard | 687 | 573 |
 | 10 | Umbreon | 665 | 432 |
 
 <!-- END POKEMON LEADERBOARD -->
