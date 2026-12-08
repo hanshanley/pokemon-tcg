@@ -73,7 +73,7 @@ The two datasets are never added together.
 | 5 | Meowth | 926 | 664 |
 | 6 | Mimikyu | 779 | 363 |
 | 7 | Mew | 760 | 527 |
-| 8 | Snorlax | 716 | 391 |
+| 8 | Snorlax | 714 | 389 |
 | 9 | Charizard | 695 | 581 |
 | 10 | Greninja | 672 | 482 |
 
