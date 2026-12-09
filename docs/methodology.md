@@ -125,6 +125,10 @@ Its preflight skips collection only when today's sweep is complete and the
 published `catalog_source_build` still matches the source's build marker.
 Otherwise it resumes the queue and refreshes the catalog, including newly
 published products. Scheduled GitHub starts can be delayed.
+Collection must include every current product ID in both the English and
+Japanese catalog categories, including sealed products, trainers, energy and
+unmapped products. Pokemon species tags must never restrict the collection
+queue; newly discovered IDs join it even during an existing daily sweep.
 Catch-up also requires the previous closed source date to have verified coverage.
 Successful native jobs whose cached history ends before the queue date are
 requeued on resume, without replaying products that already have current windows.
