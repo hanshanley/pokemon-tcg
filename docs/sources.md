@@ -206,7 +206,10 @@ is a monthly multi-marketplace report, not a daily sale feed.
 [Jsonify's CC BY sample](https://www.jsonify.com/datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc)
 is refreshed daily and initially described 20 English eBay card/grade searches.
 The [separate eBay archive](../reports/ebay-sample/coverage.json) collects the
-public GitHub sample, not the eBay site or the full commercial dataset.
+public GitHub sample, falling back to the structured public sample on the
+live Jsonify page when the GitHub mirror is delayed. It does not collect from
+the eBay site or the full commercial dataset. Live-page observations identify
+the provider revision and a SHA-256 hash of the retained factual rows.
 Repeated listing/date pairs are counted once. Best Offers may show asking
 prices, so no daily revenue is reported.
 

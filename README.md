@@ -91,6 +91,10 @@ rotating Jsonify sample, not the entire market. The scheduled job preserves
 [every retained observation](reports/ebay-sample/observations.csv) and
 [all distinct listing/date pairs](reports/ebay-sample/listings.csv).
 See the [capture date and coverage](reports/ebay-sample/coverage.json).
+If the GitHub sample mirror is more than 30 hours behind, the importer also
+checks the structured public sample on Jsonify's live dataset page. These
+observations use `jsonify-page:<revision>:<SHA-256>` provenance rather than a
+GitHub commit SHA; all retained factual rows remain available in the downloads.
 If the newest capture is more than 30 hours old, coverage is marked `stale`
 and the workflow warns that the provider is delayed. Valid historical samples
 are still retained; their original capture timestamps are never refreshed.

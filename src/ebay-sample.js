@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ const endpoint = 'repos/jsonifyco/public-datasets';
 const path = 'datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc/outputs/77b8757ad9a2/listings-8a836f245cd6/sample.json';
 const source = 'https://www.jsonify.com/datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc';
 const revisionPattern = /^[a-f0-9]{40}$/;
+const pageRevisionPattern = /^jsonify-page:[1-9]\d*:[a-f0-9]{64}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const priceBases = new Set([
   'displayed sold price', 'displayed price; offer status unknown',
@@ -73,11 +75,38 @@ function github(path) {
   }));
 }
 
-export function updateSample(directory, read = github, now = new Date()) {
+function publicPage() {
+  return execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '45',
+    '--header', 'Accept: text/html', source], {
+    encoding: 'utf8', timeout: 50_000, maxBuffer: 2_000_000,
+  });
+}
+
+export function parsePublicSample(html) {
+  const payloads = [...html.matchAll(/<script\b[^>]*\bdata-directory-rows\b[^>]*>([\s\S]*?)<\/script>/g)]
+    .map(match => JSON.parse(match[1])).filter(payload => payload.table === 'listings');
+  const payload = payloads[0];
+  if (payloads.length !== 1 || payload.data_access !== 'sample' ||
+      !Number.isSafeInteger(payload.revision) || payload.revision < 1 ||
+      payload.has_more !== false || !Array.isArray(payload.oversized_rows) || payload.oversized_rows.length) {
+    throw new Error('Expected one complete public listings sample on the Jsonify page.');
+  }
+  const rows = normalizeSample(payload.rows);
+  const hash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+  return { revision: `jsonify-page:${payload.revision}:${hash}`, rows };
+}
+
+function latestCapture(samples) {
+  return samples.flatMap(sample => sample.rows)
+    .reduce((last, row) => last < row.captured_at ? row.captured_at : last, '');
+}
+
+export function updateSample(directory, read = github, now = new Date(), readPage = publicPage) {
   let samples;
   try { samples = JSON.parse(readFileSync(join(directory, 'samples.json'), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; samples = []; }
-  if (!Array.isArray(samples) || samples.some(s => !revisionPattern.test(s.revision) || !Array.isArray(s.rows))) {
+  if (!Array.isArray(samples) || samples.some(s =>
+    !(revisionPattern.test(s.revision) || pageRevisionPattern.test(s.revision)) || !Array.isArray(s.rows))) {
     throw new Error('Invalid retained sample archive.');
   }
   const commits = read(`${endpoint}/commits?path=${encodeURIComponent(path)}&per_page=30`);
@@ -93,9 +122,14 @@ export function updateSample(directory, read = github, now = new Date()) {
     samples.push({ revision: sha, rows });
     seen.add(sha);
   }
+  const mirrorCapture = latestCapture(samples.filter(sample => revisionPattern.test(sample.revision)));
+  if (now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000) {
+    const sample = parsePublicSample(readPage());
+    if (!seen.has(sample.revision)) samples.push(sample);
+  }
   const { listings, daily } = summarizeSamples(samples);
   const observations = samples.flatMap(({revision, rows}) => rows.map(row => ({ ...row, revision })));
-  const lastCapture = observations.reduce((last, row) => last < row.captured_at ? row.captured_at : last, '');
+  const lastCapture = latestCapture(samples);
   const age = now.getTime() - Date.parse(lastCapture);
   if (!Number.isFinite(age) || age < -5 * 60_000) {
     throw new Error(`Public eBay sample capture is invalid (${lastCapture || 'missing'}); retained reports were not changed.`);
