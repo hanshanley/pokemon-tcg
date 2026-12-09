@@ -24,7 +24,10 @@ jobs:
           for attempt in 1 2 3; do
             git fetch --depth=1 origin main
             git show FETCH_HEAD:reports/latest/coverage.json > "$RUNNER_TEMP/coverage.json"
-            if gh release download daily-volume --pattern remote-state.sqlite.gz --dir "$RUNNER_TEMP" --clobber &&
+            git show FETCH_HEAD:reports/ebay-sample/coverage.json > "$RUNNER_TEMP/ebay.json"
+            git show FETCH_HEAD:reports/individual-sales/coverage.json > "$RUNNER_TEMP/individual.json"
+            if node src/publish.js --sample-health "$RUNNER_TEMP/ebay.json" "$RUNNER_TEMP/individual.json" &&
+              gh release download daily-volume --pattern remote-state.sqlite.gz --dir "$RUNNER_TEMP" --clobber &&
               gzip -dc "$RUNNER_TEMP/remote-state.sqlite.gz" > "$RUNNER_TEMP/public.sqlite" &&
               node src/publish.js --health "$RUNNER_TEMP/coverage.json" "$RUNNER_TEMP/public.sqlite"; then
               exit 0

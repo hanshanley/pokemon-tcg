@@ -195,6 +195,27 @@ export function checkCollectionHealth(coverage, now = new Date()) {
     complete_sweep: sweep.status === 'complete' };
 }
 
+export function checkSampleFreshness(ebay, individual, now = new Date()) {
+  const recent = (value, hours) => {
+    const age = now.getTime() - Date.parse(value);
+    return Number.isFinite(age) && age >= -300000 && age <= hours * 3600000;
+  };
+  if (ebay.provider !== 'Jsonify' || ebay.marketplace !== 'eBay US' ||
+      !(ebay.sample_rows > 0) || !recent(ebay.last_capture_at, 30)) {
+    throw new Error('Public eBay capture is missing, invalid, or more than 30 hours old.');
+  }
+  if (individual.source !== 'tcgplayer-public-individual-sales' || !(individual.records > 0) ||
+      !recent(individual.last_successful_check_at, 12) ||
+      !Array.isArray(individual.products) || !individual.products.length ||
+      individual.products.length !== individual.products_tracked || individual.products.some(product =>
+        !['partial', 'observed'].includes(product.status) || !recent(product.last_collected, 12))) {
+    throw new Error('Individual sales checks are missing, failed, invalid, or more than 12 hours old.');
+  }
+  return { ebay_capture_at: ebay.last_capture_at,
+    individual_checked_at: individual.last_successful_check_at,
+    individual_products: individual.products.length };
+}
+
 function* csvChunks(rows, fields) {
   const header = csv([], fields);
   yield header;
@@ -497,6 +518,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const db = new DatabaseSync(resolve(args[1]), { readOnly: true });
       try { console.log(JSON.stringify(checkStoredSweep(db))); }
       finally { db.close(); }
+    } else if (args[0] === '--sample-health' && args.length === 3) {
+      console.log(JSON.stringify(checkSampleFreshness(
+        JSON.parse(readFileSync(args[1], 'utf8')), JSON.parse(readFileSync(args[2], 'utf8')))));
     } else if (['--check','--complete','--reports','--health'].includes(args[0]) &&
         (!['--reports','--health'].includes(args[0]) || args.length === 3) &&
         args.length <= (args[0] === '--check' ? 2 : 3)) {
@@ -524,6 +548,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const dir = resolve(process.env.DATA_DIR ?? 'data');
       if (!statSync(join(dir, 'sales.sqlite')).size) throw new Error('Sales database is empty.');
       await publishGitHub(dir, { fromExport: args[0] === '--from-export' });
-    } else throw new Error('Usage: npm run publish -- [--from-export | --check | --check-stored PUBLIC_SQLITE | --queue-date COVERAGE_JSON | --needs-collection [COVERAGE_JSON] | --complete COVERAGE_JSON [PUBLIC_SQLITE] | --reports COVERAGE_JSON PUBLIC_SQLITE | --health COVERAGE_JSON PUBLIC_SQLITE | --upload-assets FILE...]');
+    } else throw new Error('Usage: npm run publish -- [--from-export | --check | --check-stored PUBLIC_SQLITE | --queue-date COVERAGE_JSON | --needs-collection [COVERAGE_JSON] | --complete COVERAGE_JSON [PUBLIC_SQLITE] | --reports COVERAGE_JSON PUBLIC_SQLITE | --health COVERAGE_JSON PUBLIC_SQLITE | --sample-health EBAY_JSON INDIVIDUAL_JSON | --upload-assets FILE...]');
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

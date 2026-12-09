@@ -11,7 +11,8 @@ import { saveMonthHistory, syncVolume } from '../src/volume.js';
 import { fetchHistoryExport } from '../src/import-history.js';
 import { exportSnapshot, checkFreshness, checkCompleteSweep, checkCompleteDatabase,
   needsDailyCollection, publishGitHub, uploadReleaseAssets, updateReadmeLeaderboard, verifiedReportingDates,
-  checkReportDatabase, plannedCollectionDate, nextCollectionContinuation, checkCollectionHealth } from '../src/publish.js';
+  checkReportDatabase, plannedCollectionDate, nextCollectionContinuation, checkCollectionHealth,
+  checkSampleFreshness } from '../src/publish.js';
 
 test('bounded runs finish an overnight queue before opening a new daily sweep', () => {
   const now = new Date('2026-11-26T00:15:00Z');
@@ -95,6 +96,29 @@ test('health checks accept honest overnight progress but reject stalled or stale
       products_checked: 64000, products_with_history: 63000 } }, now).complete_sweep, true);
   for (const reporting_dates of [[], ['2026-11-24'], ['2026-11-28']]) {
     assert.throws(() => checkCollectionHealth({ ...coverage, reporting_dates }, now), /chart coverage/);
+  }
+});
+
+test('sample health uses actual captures and every product check instead of regenerated report timestamps', () => {
+  const now = new Date('2026-12-09T15:00:00Z');
+  const ebay = { provider: 'Jsonify', marketplace: 'eBay US', sample_rows: 50,
+    generated_at: now.toISOString(), last_capture_at: '2026-12-09T09:00:00Z' };
+  const product = { product_id: 1, status: 'partial', last_collected: '2026-12-09T14:00:00Z' };
+  const individual = { source: 'tcgplayer-public-individual-sales', records: 5,
+    generated_at: now.toISOString(), last_successful_check_at: '2026-12-09T14:00:00Z',
+    products: [product], products_tracked: 1 };
+  assert.equal(checkSampleFreshness(ebay, individual, now).individual_products, 1);
+  assert.doesNotThrow(() => checkSampleFreshness({ ...ebay, last_capture_at: '2026-12-08T09:00:00Z' },
+    { ...individual, products: [{ ...product, status: 'observed', last_collected: '2026-12-09T03:00:00Z' }] }, now));
+  for (const last_capture_at of [undefined, 'invalid', '2026-12-08T08:59:59Z', '2026-12-09T15:06:00Z']) {
+    assert.throws(() => checkSampleFreshness({ ...ebay, last_capture_at }, individual, now), /eBay capture/);
+  }
+  for (const change of [{ last_successful_check_at: '2026-12-09T02:59:59Z' },
+    { products: [{ ...product, status: 'failed' }] },
+    { products: [product, { ...product, product_id: 2, last_collected: '2026-12-09T02:00:00Z' }], products_tracked: 2 },
+    { products: [{ ...product, last_collected: '2026-12-09T15:06:00Z' }] },
+    { products: [] }, { products_tracked: 2 }]) {
+    assert.throws(() => checkSampleFreshness(ebay, { ...individual, ...change }, now), /Individual sales checks/);
   }
 });
 

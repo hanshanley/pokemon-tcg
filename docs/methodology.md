@@ -329,6 +329,10 @@ A progressing partial queue can pass health without being certified as complete;
 completed queues still undergo the full per-product checkpoint checks. The check
 does not demand a new complete sweep immediately after midnight. A newly generated
 timestamp alone cannot hide stalled or partial data.
+It also checks the actual eBay capture time (at most 30 hours old) and every
+tracked individual-sale product's successful source check (at most 12 hours
+old), rather than treating regenerated sample reports as fresh observations.
+These bounded samples remain incomplete even when their freshness checks pass.
 Because checkpoint uploads precede report commits, health validation refetches
 both sides up to twice after five-minute waits if a check overlaps publication;
 persistent errors still fail.
