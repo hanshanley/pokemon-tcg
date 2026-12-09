@@ -155,7 +155,15 @@ export function nextCollectionContinuation(before, coverage, remaining, now = ne
   }
   checkFreshness(coverage, now);
   const sweep = coverage.sweep;
-  if (!remaining || !before || sweep?.date_utc !== before.date_utc || sweep.status !== 'paused' ||
+  if (!remaining || !before || sweep?.date_utc !== before.date_utc) return null;
+  if (sweep.status === 'complete') {
+    if (sweep.date_utc >= now.toISOString().slice(0,10)) return null;
+    try { checkCompleteSweep(coverage, now, sweep.date_utc); }
+    catch { return null; }
+    const closed = new Date(Date.parse(sweep.date_utc) - 86400000).toISOString().slice(0,10);
+    return coverage.reporting_dates?.includes(closed) ? remaining - 1 : null;
+  }
+  if (sweep.status !== 'paused' ||
       sweep.products_failed !== 0 || !Number.isSafeInteger(sweep.products_checked) ||
       !Number.isSafeInteger(before.products_checked) ||
       sweep.products_checked <= before.products_checked ||

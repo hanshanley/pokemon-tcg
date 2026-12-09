@@ -26,7 +26,7 @@ test('bounded runs finish an overnight queue before opening a new daily sweep', 
   }
 });
 
-test('bounded continuations stop on completion, failures, no progress, or exhausted budgets', () => {
+test('bounded continuations stop on failures, no progress, or exhausted budgets', () => {
   const now = new Date('2026-11-28T00:15:00Z');
   const before = { date_utc: '2026-11-27', products_checked: 12000 };
   const coverage = { source: 'tcgplayer-daily', sku_buckets: 30,
@@ -45,6 +45,30 @@ test('bounded continuations stop on completion, failures, no progress, or exhaus
   for (const budget of [-1, 13, NaN, 1.5]) {
     assert.throws(() => nextCollectionContinuation(before, coverage, budget, now), /budget/);
   }
+});
+
+test('completed overnight sweeps continue into today only after verified closed-day coverage', () => {
+  const now = new Date('2026-11-28T00:15:00Z');
+  const before = { date_utc: '2026-11-27', products_checked: 63999 };
+  const coverage = { source: 'tcgplayer-daily', sku_buckets: 30, catalog_products: 64000,
+    generated_at: now.toISOString(), last_successful_check_at: now.toISOString(),
+    reporting_dates: ['2026-11-26'],
+    sweep: { date_utc: before.date_utc, status: 'complete', products_checked: 64000,
+      products_expected: 64000, products_with_history: 63000,
+      products_without_history: 1000, products_failed: 0 } };
+  assert.equal(nextCollectionContinuation(before, coverage, 12, now), 11);
+  assert.equal(nextCollectionContinuation(before, coverage, 1, now), 0);
+  assert.equal(nextCollectionContinuation({ ...before, products_checked: 64000 }, coverage, 12, now), 11);
+  assert.equal(nextCollectionContinuation(before, coverage, 0, now), null);
+  assert.equal(nextCollectionContinuation(before, { ...coverage, reporting_dates: [] }, 12, now), null);
+  assert.equal(nextCollectionContinuation({ ...before, date_utc: '2026-11-26' }, coverage, 12, now), null);
+  for (const change of [{ products_checked: 63999 }, { products_failed: 1 }, { products_with_history: 62000 }]) {
+    assert.equal(nextCollectionContinuation(before, { ...coverage,
+      sweep: { ...coverage.sweep, ...change } }, 12, now), null);
+  }
+  const today = { ...coverage, reporting_dates: ['2026-11-27'],
+    sweep: { ...coverage.sweep, date_utc: '2026-11-28' } };
+  assert.equal(nextCollectionContinuation({ ...before, date_utc: '2026-11-28' }, today, 12, now), null);
 });
 
 test('health checks accept honest overnight progress but reject stalled or stale chart coverage', () => {

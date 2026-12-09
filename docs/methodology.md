@@ -155,8 +155,11 @@ before retrying the push.
 After three verified passes, a still-paused queue with zero failed products and
 increased checked-product counts can schedule another bounded run after a
 five-minute cooldown. Each dispatch carries a decreasing `remaining_runs` budget
-(default 12, allowed 0-12); completion, no progress, errors, or an exhausted
-budget stop automatic continuation. Source-free republication never continues
+(default 12, allowed 0-12). A completed overnight queue with verified coverage
+for its previous closed source day can use the same decreasing budget to open
+today's queue immediately. Completion of today's queue, no progress on an
+unfinished queue, errors, or an exhausted budget stop automatic continuation.
+Source-free republication never continues
 collection. This avoids depending on delayed GitHub schedules without increasing
 the per-pass request cap, deadline, or concurrency.
 An unfinished queue within the retained 30-day window is resumed before a new daily queue
