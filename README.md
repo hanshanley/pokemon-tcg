@@ -75,7 +75,7 @@ The two datasets are never added together.
 | 7 | Mimikyu | 755 | 354 |
 | 8 | Snorlax | 705 | 382 |
 | 9 | Charizard | 687 | 573 |
-| 10 | Umbreon | 665 | 432 |
+| 10 | Greninja | 664 | 477 |
 
 <!-- END POKEMON LEADERBOARD -->
 
