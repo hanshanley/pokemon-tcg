@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recoverRunnerFailure } from '../src/recover.js';
+import { recoverRunnerFailure, refreshOverdueSamples } from '../src/recover.js';
 
 const repo = 'owner/repo';
 const run = { id: 42, workflow_id: 7, name: 'Daily remote Pokemon sales',
@@ -62,5 +62,58 @@ test('a newer daily run or an already-started retry prevents stale recovery', as
     const options = fixture(change);
     assert.equal(await recoverRunnerFailure(run, options), false);
     assert.deepEqual(options.reruns, []);
+  }
+});
+
+const now = new Date('2026-12-10T15:00:00Z');
+const ebay = { last_capture_at: '2026-12-10T09:00:00Z' };
+const individual = { last_successful_check_at: '2026-12-10T14:00:00Z',
+  products: [{ status: 'partial', last_collected: '2026-12-10T14:00:00Z' }] };
+
+function sampleFixture(workflow_runs = []) {
+  const calls = [], dispatched = [];
+  return { repo, now, calls, dispatched,
+    api: async route => { calls.push(route); return { workflow_runs }; },
+    dispatch: async workflow => { dispatched.push(workflow); },
+  };
+}
+
+test('fresh samples do not request run history or dispatch collection', async () => {
+  const options = sampleFixture();
+  assert.deepEqual(await refreshOverdueSamples(ebay, individual, options), []);
+  assert.deepEqual(options.calls, []);
+});
+
+test('overdue samples restart using actual captures instead of regenerated report dates', async () => {
+  const options = sampleFixture([{ status: 'completed', created_at: '2026-12-10T11:00:00Z' }]);
+  const result = await refreshOverdueSamples({ generated_at: now.toISOString(),
+    last_capture_at: '2026-12-09T15:00:00Z' }, {
+    ...individual, last_successful_check_at: '2026-12-10T12:00:00Z',
+  }, options);
+  assert.deepEqual(result, ['ebay-sample.yml', 'individual-sales.yml']);
+  assert.deepEqual(options.dispatched, result);
+  assert.ok(options.calls.every(route => route.startsWith(`repos/${repo}/actions/workflows/`) &&
+    route.endsWith('/runs?branch=main&per_page=10')));
+});
+
+test('active sample runs and recent attempts prevent duplicate or rapid retries', async () => {
+  for (const history of [
+    [{ status: 'in_progress', created_at: '2026-12-10T01:00:00Z' }],
+    [{ status: 'queued', created_at: '2026-12-10T01:00:00Z' }],
+    [{ status: 'completed', conclusion: 'failure', created_at: '2026-12-10T12:00:01Z' }],
+  ]) {
+    const options = sampleFixture(history);
+    assert.deepEqual(await refreshOverdueSamples({}, {}, options), []);
+    assert.deepEqual(options.dispatched, []);
+  }
+});
+
+test('one stale or failed product triggers capture even when another check is fresh', async () => {
+  for (const change of [{ status: 'failed' }, { last_collected: '2026-12-10T12:00:00Z' },
+    { last_collected: '2026-12-10T15:06:00Z' }]) {
+    const options = sampleFixture();
+    assert.deepEqual(await refreshOverdueSamples(ebay, { ...individual,
+      products: [...individual.products, { ...individual.products[0], ...change }],
+    }, options), ['individual-sales.yml']);
   }
 });

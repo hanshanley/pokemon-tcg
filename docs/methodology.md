@@ -125,6 +125,12 @@ Its preflight skips collection only when today's sweep is complete and the
 published `catalog_source_build` still matches the source's build marker.
 Otherwise it resumes the queue and refreshes the catalog, including newly
 published products. Scheduled GitHub starts can be delayed.
+Each native run also checks the public sample feeds independently of the
+catalog passes. It dispatches the eBay archive when its actual capture is at
+least 24 hours old, or individual-sale capture when any tracked product's
+successful check is at least three hours old or failed. Active sample runs and
+attempts started within the last three hours are not duplicated. Source-free
+republication and paused collection do not launch these source requests.
 Collection must include every current product ID in both the English and
 Japanese catalog categories, including sealed products, trainers, energy and
 unmapped products. Pokemon species tags must never restrict the collection

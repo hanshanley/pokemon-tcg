@@ -87,6 +87,24 @@ jobs:
           fi
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
+  refresh-samples:
+    needs: plan
+    if: ${{ needs.plan.outputs.mode == 'native' && !inputs.republish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Refresh overdue public samples without waiting for delayed cron
+        run: |
+          git fetch --depth=1 origin main
+          git show FETCH_HEAD:reports/ebay-sample/coverage.json > "$RUNNER_TEMP/ebay.json"
+          git show FETCH_HEAD:reports/individual-sales/coverage.json > "$RUNNER_TEMP/individual.json"
+          node src/recover.js --samples "$RUNNER_TEMP/ebay.json" "$RUNNER_TEMP/individual.json"
   first:
     needs: plan
     if: ${{ needs.plan.outputs.needed == 'true' }}
