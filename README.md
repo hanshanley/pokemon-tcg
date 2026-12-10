@@ -72,7 +72,7 @@ The two datasets are never added together.
 | 4 | Meowth | 1,134 | 755 |
 | 5 | Slowpoke | 1,036 | 350 |
 | 6 | Snorlax | 976 | 419 |
-| 7 | Gengar | 937 | 542 |
+| 7 | Gengar | 936 | 541 |
 | 8 | Mew | 898 | 584 |
 | 9 | Greninja | 813 | 479 |
 | 10 | Charizard | 789 | 655 |
