@@ -1,6 +1,6 @@
 {
   "source": "tcgplayer-daily",
-  "generated_at": "2026-12-10T13:29:11.374Z",
+  "generated_at": "2026-12-10T13:53:53.401Z",
   "sku_buckets": 13453687,
   "units": 8672085,
   "transactions": 5615927,
@@ -13,7 +13,7 @@
   "sweep": {
     "date_utc": "2026-12-09",
     "status": "complete",
-    "updated_at": "2026-12-10T13:23:13.033Z",
+    "updated_at": "2026-12-10T13:47:39.648Z",
     "products_expected": 64180,
     "products_checked": 64180,
     "products_with_history": 50229,
