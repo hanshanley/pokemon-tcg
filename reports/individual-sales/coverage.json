@@ -1,21 +1,21 @@
 {
   "source": "tcgplayer-public-individual-sales",
-  "generated_at": "2026-12-11T05:12:10.992Z",
-  "records": 476,
-  "units": 531,
-  "item_sales_cents": 10346132,
+  "generated_at": "2026-12-11T09:25:38.631Z",
+  "records": 477,
+  "units": 532,
+  "item_sales_cents": 10346280,
   "first_sale_utc": "2026-10-13T08:48:19.327Z",
-  "last_sale_utc": "2026-12-11T01:48:24.037Z",
-  "observed_at": "2026-12-11T05:12:09.361Z",
-  "item_sales_usd": 103461.32,
-  "last_successful_check_at": "2026-12-11T05:12:09.361Z",
+  "last_sale_utc": "2026-12-11T07:03:07.470Z",
+  "observed_at": "2026-12-11T09:25:36.968Z",
+  "item_sales_usd": 103462.8,
+  "last_successful_check_at": "2026-12-11T09:25:36.968Z",
   "scope": "Bounded public captures of the checkpoint products, not the whole Pokemon catalog.",
   "products": [
     {
       "product_id": 42382,
       "name": "Charizard",
       "status": "partial",
-      "last_collected": "2026-12-11T05:11:34.337Z",
+      "last_collected": "2026-12-11T09:25:25.781Z",
       "rows_seen": 5,
       "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
       "possible_gap_collections": 5
@@ -24,7 +24,7 @@
       "product_id": 565879,
       "name": "Pikachu",
       "status": "partial",
-      "last_collected": "2026-12-11T05:12:01.565Z",
+      "last_collected": "2026-12-11T09:25:29.245Z",
       "rows_seen": 5,
       "warning": "The site requires sign-in for additional history. Scope: website default filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
       "possible_gap_collections": 0
@@ -33,7 +33,7 @@
       "product_id": 565606,
       "name": "Surging Sparks Booster Box",
       "status": "partial",
-      "last_collected": "2026-12-11T05:12:05.459Z",
+      "last_collected": "2026-12-11T09:25:33.069Z",
       "rows_seen": 5,
       "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
       "possible_gap_collections": 7
@@ -42,7 +42,7 @@
       "product_id": 246708,
       "name": "Trevenant VMAX",
       "status": "partial",
-      "last_collected": "2026-12-11T05:12:09.361Z",
+      "last_collected": "2026-12-11T09:25:36.968Z",
       "rows_seen": 5,
       "warning": "The site requires sign-in for additional history. Scope: cleared website filters. Only browser-visible history is observed; completeness is unverified. No stable sale ID is exposed; identical records are deduplicated by content and multiplicity.",
       "possible_gap_collections": 11
