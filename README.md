@@ -68,11 +68,11 @@ The two datasets are never added together.
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 18,661 | 4,352 |
 | 2 | Eevee | 1,319 | 794 |
-| 3 | Gengar | 1,176 | 697 |
+| 3 | Gengar | 1,174 | 695 |
 | 4 | Lugia | 1,062 | 251 |
-| 5 | Mewtwo | 1,049 | 697 |
-| 6 | Charizard | 1,025 | 779 |
-| 7 | Meowth | 899 | 699 |
+| 5 | Mewtwo | 1,048 | 696 |
+| 6 | Charizard | 1,023 | 777 |
+| 7 | Meowth | 898 | 698 |
 | 8 | Mew | 790 | 504 |
 | 9 | Zapdos | 664 | 421 |
 | 10 | Snorlax | 651 | 348 |
