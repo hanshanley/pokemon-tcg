@@ -74,7 +74,7 @@ The two datasets are never added together.
 | 6 | Charizard | 1,025 | 779 |
 | 7 | Meowth | 899 | 699 |
 | 8 | Mew | 790 | 504 |
-| 9 | Zapdos | 665 | 422 |
+| 9 | Zapdos | 664 | 421 |
 | 10 | Snorlax | 651 | 348 |
 
 <!-- END POKEMON LEADERBOARD -->
