@@ -72,10 +72,10 @@ The two datasets are never added together.
 | 4 | Mewtwo | 983 | 613 |
 | 5 | Gengar | 921 | 571 |
 | 6 | Mew | 873 | 595 |
-| 7 | Mimikyu | 865 | 359 |
+| 7 | Mimikyu | 862 | 356 |
 | 8 | Greninja | 820 | 504 |
 | 9 | Espeon | 744 | 379 |
-| 10 | Charizard | 741 | 578 |
+| 10 | Charizard | 740 | 577 |
 
 <!-- END POKEMON LEADERBOARD -->
 
