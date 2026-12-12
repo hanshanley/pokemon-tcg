@@ -74,7 +74,7 @@ The two datasets are never added together.
 | 6 | Mew | 869 | 591 |
 | 7 | Mimikyu | 862 | 356 |
 | 8 | Greninja | 817 | 502 |
-| 9 | Espeon | 743 | 378 |
+| 9 | Espeon | 742 | 377 |
 | 10 | Charizard | 740 | 577 |
 
 <!-- END POKEMON LEADERBOARD -->
