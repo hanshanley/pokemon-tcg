@@ -73,7 +73,7 @@ The two datasets are never added together.
 | 5 | Gengar | 925 | 575 |
 | 6 | Mew | 873 | 595 |
 | 7 | Mimikyu | 865 | 359 |
-| 8 | Greninja | 821 | 505 |
+| 8 | Greninja | 820 | 504 |
 | 9 | Espeon | 747 | 382 |
 | 10 | Charizard | 743 | 580 |
 
