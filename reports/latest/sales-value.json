@@ -4,7 +4,7 @@
   "alt": "Pokemon sales value from 2026-10-06 to 2026-12-09. A line joins range midpoints with a shaded low-high band, not confidence intervals. Missing or unverified dates break the line and band. 65 dates shown. 6 retained dates excluded because coverage was unverified or preliminary. Latest collection sweep: 64,181 / 64,181 products checked; 0 failed. 0 dates omitted for incomplete prices.",
   "source_sha256": {
     "daily-trading.csv": "f81d45a11d528443512f57304e3a58b7c9803e9a73c0aef890c91fd7ab4e6604",
-    "coverage.json": "53c98fc0b0a6c0e126cbd69ec817fe89dcff80641e6a1c21945893e92c2e05e2"
+    "coverage.json": "e4533b00447616c4723b1552427d970254ff5c5d215f1abe18c3410d4373a8a9"
   },
   "files_sha256": {
     "sales-value.svg": "b722cf7ff6e2484002e08c0046f6359e8e25738f5ba6d4843dfa24125c93b0af",
@@ -20,7 +20,7 @@
   "latest_sweep": {
     "date_utc": "2026-12-10",
     "status": "complete",
-    "updated_at": "2026-12-11T23:56:29.003Z",
+    "updated_at": "2026-12-12T00:18:09.829Z",
     "products_expected": 64181,
     "products_checked": 64181,
     "products_with_history": 50233,
