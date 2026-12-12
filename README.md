@@ -66,7 +66,7 @@ The two datasets are never added together.
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 7,887 | 4,374 |
+| 1 | Pikachu | 7,886 | 4,373 |
 | 2 | Eevee | 1,453 | 841 |
 | 3 | Mewtwo | 1,014 | 615 |
 | 4 | Meowth | 998 | 663 |
