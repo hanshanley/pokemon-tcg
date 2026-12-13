@@ -153,7 +153,11 @@ checkpoint and open it read-only. They reconcile every current product ID with
 a successful or explicitly empty queue result, fresh matching history/price
 checks, saved bucket counts, the catalog build and published totals. A complete
 count in `coverage.json` alone is not enough to pass.
-It runs three sequential passes of at most **2,000 requests each**. Larger manual
+It runs up to three sequential passes of at most **2,000 requests each**. Once
+the planned queue is complete, later passes are skipped instead of restoring,
+rechecking and republishing the same completed queue. Final checkpoint
+reconciliation still runs before completion or continuation into today's queue.
+Larger manual
 limits are rejected before collection. Each pass has a **30-minute deadline**,
 persists its checkpoint, and publishes
 complete aggregate CSVs and coverage to the
@@ -162,7 +166,7 @@ as **Hans Hanley**, without Copilot trailers. Publishing uses an isolated checko
 does not stage or change the development worktree. `main` is the only branch;
 if code advances during publication, the report commit is rebased onto it
 before retrying the push.
-After three verified passes, a still-paused queue with zero failed products and
+After the verified passes, a still-paused queue with zero failed products and
 increased checked-product counts can schedule another bounded run after a
 five-minute cooldown. Each dispatch carries a decreasing `remaining_runs` budget
 (default 12, allowed 0-12). A completed overnight queue with verified coverage
