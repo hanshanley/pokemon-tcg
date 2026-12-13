@@ -86,13 +86,22 @@ Tag-team cards count toward each tagged Pokemon, so rows are not additive.
 
 ## Daily eBay sample
 
-The [daily eBay listing counts](reports/ebay-sample/daily.csv) track the
-rotating Jsonify sample, not the entire market. The scheduled job preserves
+The [daily eBay listing counts](reports/ebay-sample/daily.csv) track Jsonify's
+public Pokemon listings, not the entire market. The scheduled job preserves
 [every retained observation](reports/ebay-sample/observations.csv) and
 [all distinct listing/date pairs](reports/ebay-sample/listings.csv).
 See the [capture date and coverage](reports/ebay-sample/coverage.json).
 If the GitHub sample mirror is more than 30 hours behind, the importer also
-checks the structured public sample on Jsonify's live dataset page. These
+checks the structured public data on Jsonify's live dataset page. When the
+provider permits public browsing, it follows every cursor in that publication,
+serially and at least 500 ms apart, up to 2,000 requests. Temporary gateway
+errors receive at most two retries with backoff, within that same request cap;
+access denials and rate limits are not retried. Revision, row-count,
+unique row-key and cursor checks reject incomplete or mixed downloads before
+any reports change. All newly observed factual rows are retained; unchanged
+rows already archived are not copied again for every full publication. Completed
+publications are recorded in coverage and reused while their revision and first
+page remain unchanged. This is the provider's coverage, not all eBay sales. These
 observations use `jsonify-page:<revision>:<SHA-256>` provenance rather than a
 GitHub commit SHA; all retained factual rows remain available in the downloads.
 If the newest capture is more than 30 hours old, coverage is marked `stale`

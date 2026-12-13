@@ -4,13 +4,17 @@
   "source": "https://www.jsonify.com/datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc",
   "license": "CC BY 4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
-  "revisions": 24,
-  "sample_rows": 1200,
-  "distinct_listings": 276,
-  "last_capture_at": "2026-12-12T09:01:11.229Z",
+  "revisions": 25,
+  "sample_rows": 26243,
+  "distinct_listings": 3129,
+  "last_capture_at": "2026-12-13T09:02:01.343Z",
   "freshness": "fresh",
-  "first_sold_date": "2026-10-24",
-  "last_sold_date": "2026-12-10",
-  "coverage": "Rotating public sample; not the complete provider dataset, all eBay sales, or TCGplayer sales. Distinct listing ID and sale date pairs, not units or unique transactions.",
-  "changes": "Retained factual listing fields only; images and listing titles omitted. Repeated listing/date pairs count once in summaries. Displayed prices may not be the paid amount; no dollar totals."
+  "first_sold_date": "2026-10-19",
+  "last_sold_date": "2026-12-13",
+  "coverage": "Retained public samples and browse observations; not all eBay sales or TCGplayer sales. Distinct listing ID and sale date pairs, not units or unique transactions.",
+  "changes": "Retained factual listing fields only; images and listing titles omitted. Repeated listing/date pairs count once in summaries. Displayed prices may not be the paid amount; no dollar totals.",
+  "last_complete_publication": {
+    "revision": 31,
+    "rows": 25340
+  }
 }

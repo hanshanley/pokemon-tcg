@@ -131,6 +131,127 @@ test('public page parsing rejects wrong tables, incomplete samples and ambiguous
   assert.equal(parsePublicSample(page([], { table: 'summaries' }) + page([row])).rows.length, 1);
 });
 
+test('public browsing follows every cursor from one revision and verifies the entire row count', () => {
+  const first = { ...row, row_key: 'first' };
+  const second = { ...row, row_key: 'second', item_url: 'https://www.ebay.com/itm/456' };
+  const initial = page([first], { data_access: 'browse', row_count: 2,
+    has_more: true, next_cursor: 'next' });
+  const requests = [];
+  const parsed = parsePublicSample(initial, (cursor, revision) => {
+    requests.push({ cursor, revision });
+    return { table: 'listings', data_access: 'browse', revision: 27,
+      rows: [second], has_more: false, oversized_rows: [] };
+  });
+  assert.deepEqual(requests, [{ cursor: 'next', revision: 27 }]);
+  assert.deepEqual(parsed.rows, normalizeSample([first, second]));
+  assert.equal(parsed.scope, 'public-browse');
+  assert.equal(parsed.source_rows, 2);
+  assert.match(parsed.revision, /^jsonify-page:27:[a-f0-9]{64}$/);
+});
+
+test('public browsing rejects missing rows, repeated keys or cursors and changed publications', () => {
+  const first = { ...row, row_key: 'first' };
+  const second = { ...row, row_key: 'second' };
+  const initial = page([first], { data_access: 'browse', row_count: 3,
+    has_more: true, next_cursor: 'next' });
+  const next = { table: 'listings', data_access: 'browse', revision: 27,
+    rows: [second], has_more: false, oversized_rows: [] };
+  for (const overrides of [
+    {}, { revision: 28 }, { data_access: 'sample' }, { table: 'summaries' },
+    { oversized_rows: [1] }, { row_count: 4 }, { rows: [first] },
+    { rows: [{ ...second, row_key: undefined }] },
+    { has_more: true, next_cursor: 'next' }, { has_more: true, next_cursor: null },
+  ]) assert.throws(() => parsePublicSample(initial, () => ({ ...next, ...overrides })));
+  for (const overrides of [{ row_count: 0 }, { row_count: 100001 }, { row_count: 1.5 },
+    { row_count: undefined }, { has_more: false }, { next_cursor: null }]) {
+    assert.throws(() => parsePublicSample(page([first], { data_access: 'browse', row_count: 3,
+      has_more: true, next_cursor: 'next', ...overrides }), () => {
+      throw new Error('Unexpected request');
+    }));
+  }
+});
+
+test('public page retries are bounded, back off on gateway errors and never retry denials', () => {
+  const first = { ...row, row_key: 'first' };
+  const initial = page([first], { data_access: 'browse', row_count: 2,
+    has_more: true, next_cursor: 'next' });
+  const next = { table: 'listings', data_access: 'browse', revision: 27,
+    rows: [{ ...row, row_key: 'second' }], has_more: false, oversized_rows: [] };
+  for (const httpStatus of [502, 503, 504]) {
+    let attempts = 0;
+    const waits = [];
+    assert.equal(parsePublicSample(initial, () => {
+      if (++attempts < 3) throw Object.assign(new Error('Temporary gateway error'), { httpStatus });
+      return next;
+    }, [], ms => waits.push(ms)).rows.length, 2);
+    assert.equal(attempts, 3);
+    assert.deepEqual(waits, [2000, 4000]);
+  }
+  for (const httpStatus of [undefined, 400, 401, 403, 404, 409, 429, 500, 503]) {
+    let attempts = 0;
+    assert.throws(() => parsePublicSample(initial, () => {
+      attempts++;
+      throw Object.assign(new Error('Unavailable'), { httpStatus });
+    }, [], () => {}), /Unavailable/);
+    assert.equal(attempts, httpStatus === 503 ? 3 : 1);
+  }
+  let attempts = 0, records = 1;
+  assert.throws(() => parsePublicSample(page([first], { data_access: 'browse', row_count: 2000,
+    has_more: true, next_cursor: 'next' }), () => {
+    if (++attempts < 3) throw Object.assign(new Error('Temporary gateway error'), { httpStatus: 503 });
+    return { ...next, rows: [{ ...row, row_key: String(++records) }],
+      has_more: true, next_cursor: String(records) };
+  }, [], () => {}), /request limit/);
+  assert.equal(attempts, 1999);
+});
+
+test('complete public publications retain new facts and multiplicity without duplicating all prior history', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const sha = '1'.repeat(40);
+  const read = endpoint => endpoint.includes('/commits?') ? [{ sha }] : {
+    encoding: 'base64', content: Buffer.from(JSON.stringify([row])).toString('base64'),
+  };
+  const first = { ...row, row_key: 'first' };
+  const second = { ...row, row_key: 'second', item_url: 'https://www.ebay.com/itm/456',
+    captured_at: '2026-11-21T09:00:00Z' };
+  const third = { ...second, row_key: 'third' };
+  let revision = 27, reads = 0;
+  const readPage = () => page([first], { data_access: 'browse', row_count: revision === 27 ? 2 : 3,
+    revision, has_more: true, next_cursor: 'next' });
+  const readRows = () => {
+    reads++;
+    return { table: 'listings', data_access: 'browse', revision,
+      rows: revision === 27 ? [second] : [second, third], has_more: false, oversized_rows: [] };
+  };
+  const now = new Date('2026-11-21T13:00:00Z');
+  const firstCoverage = updateSample(dir, read, now, readPage, readRows);
+  assert.equal(firstCoverage.sample_rows, 2);
+  assert.equal(firstCoverage.freshness, 'fresh');
+  assert.deepEqual(firstCoverage.last_complete_publication, { revision: 27, rows: 2 });
+  assert.deepEqual(updateSample(dir, read, now, readPage, readRows), firstCoverage);
+  assert.equal(reads, 1);
+  revision = 28;
+  const nextCoverage = updateSample(dir, read, now, readPage, readRows);
+  assert.equal(nextCoverage.sample_rows, 3);
+  assert.equal(nextCoverage.distinct_listings, 2);
+  assert.deepEqual(nextCoverage.last_complete_publication, { revision: 28, rows: 3 });
+  const retained = JSON.parse(readFileSync(join(dir, 'samples.json'), 'utf8'));
+  assert.equal(retained[0].revision, sha);
+  assert.deepEqual(retained.map(sample => sample.rows.length), [1, 1, 1]);
+  first.sold_price = 401;
+  assert.equal(updateSample(dir, read, now, readPage, readRows).sample_rows, 4);
+  assert.equal(reads, 3);
+  const files = ['samples.json', 'observations.csv', 'listings.csv', 'daily.csv', 'coverage.json'];
+  const before = files.map(file => readFileSync(join(dir, file), 'utf8'));
+  revision = 29;
+  assert.throws(() => updateSample(dir, read, now, readPage, () => ({
+    table: 'listings', data_access: 'browse', revision: 30,
+    rows: [second, third], has_more: false, oversized_rows: [],
+  })), /publication changed/);
+  assert.deepEqual(files.map(file => readFileSync(join(dir, file), 'utf8')), before);
+});
+
 test('unexpected price units, impossible dates and foreign listing links fail validation', () => {
   for (const overrides of [
     { sold_price: '400' }, { price_basis: 'unknown format' }, { currency: 'EUR' },

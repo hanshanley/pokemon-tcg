@@ -8,6 +8,8 @@ import { csv } from './store.js';
 const endpoint = 'repos/jsonifyco/public-datasets';
 const path = 'datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc/outputs/77b8757ad9a2/listings-8a836f245cd6/sample.json';
 const source = 'https://www.jsonify.com/datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc';
+const rowsEndpoint = 'https://www.jsonify.com/api/directory/pipelines/9c1de2dcf5cc/outputs/77b8757ad9a2/rows';
+const maxPublicPages = 2000;
 const revisionPattern = /^[a-f0-9]{40}$/;
 const pageRevisionPattern = /^jsonify-page:[1-9]\d*:[a-f0-9]{64}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,25 +77,100 @@ function github(path) {
   }));
 }
 
-function publicPage() {
-  return execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '45',
-    '--header', 'Accept: text/html', source], {
-    encoding: 'utf8', timeout: 50_000, maxBuffer: 2_000_000,
-  });
+function publicRequest(url, accept) {
+  try {
+    const response = execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '45',
+      '--write-out', '\n%{http_code}', '--header', `Accept: ${accept}`, String(url)], {
+      encoding: 'utf8', timeout: 50_000, maxBuffer: 2_000_000,
+    });
+    return response.slice(0, response.lastIndexOf('\n'));
+  } catch (error) {
+    error.httpStatus = Number(/\n(\d{3})\s*$/.exec(error.stdout ?? '')?.[1]) ||
+      Number(/returned error: (50[234])\b/.exec(error.stderr ?? '')?.[1]);
+    throw error;
+  }
 }
 
-export function parsePublicSample(html) {
+function publicPage() {
+  return publicRequest(source, 'text/html');
+}
+
+function publicRows(cursor, revision) {
+  const url = new URL(rowsEndpoint);
+  for (const [key, value] of Object.entries({ cursor, revision, table: 'listings' })) {
+    url.searchParams.set(key, value);
+  }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  return JSON.parse(publicRequest(url, 'application/json'));
+}
+
+export function parsePublicSample(html, readRows = publicRows, retained = [],
+  wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)) {
   const payloads = [...html.matchAll(/<script\b[^>]*\bdata-directory-rows\b[^>]*>([\s\S]*?)<\/script>/g)]
     .map(match => JSON.parse(match[1])).filter(payload => payload.table === 'listings');
   const payload = payloads[0];
-  if (payloads.length !== 1 || payload.data_access !== 'sample' ||
+  if (payloads.length !== 1 || !['sample', 'browse'].includes(payload.data_access) ||
       !Number.isSafeInteger(payload.revision) || payload.revision < 1 ||
-      payload.has_more !== false || !Array.isArray(payload.oversized_rows) || payload.oversized_rows.length) {
+      typeof payload.has_more !== 'boolean' ||
+      payload.data_access === 'sample' && payload.has_more ||
+      !Array.isArray(payload.oversized_rows) || payload.oversized_rows.length) {
     throw new Error('Expected one complete public listings sample on the Jsonify page.');
   }
   const rows = normalizeSample(payload.rows);
+  const browse = payload.data_access === 'browse';
+  let firstPageHash;
+  if (browse) {
+    if (!Number.isSafeInteger(payload.row_count) || payload.row_count < rows.length ||
+        payload.row_count > 50 * maxPublicPages) {
+      throw new Error('Invalid public browse row count or request limit.');
+    }
+    firstPageHash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+    const cached = retained.find(sample => sample.scope === 'public-browse' &&
+      sample.source_rows === payload.row_count && sample.first_page_hash === firstPageHash &&
+      sample.revision.startsWith(`jsonify-page:${payload.revision}:`));
+    if (cached) return cached;
+  }
+  const cursors = new Set(), keys = new Set();
+  let current = payload, requests = 1;
+  while (true) {
+    if (browse) {
+      for (const row of current.rows) {
+        if (typeof row.row_key !== 'string' || !row.row_key.trim() || keys.has(row.row_key)) {
+          throw new Error('Missing or repeated public browse row key.');
+        }
+        keys.add(row.row_key);
+      }
+      if (rows.length > payload.row_count) throw new Error('Public browse row count changed.');
+    }
+    if (!current.has_more) break;
+    const cursor = current.next_cursor;
+    if (typeof cursor !== 'string' || !cursor.trim() || cursors.has(cursor) ||
+        rows.length >= payload.row_count || requests >= maxPublicPages) {
+      throw new Error('Invalid public browse cursor or request limit.');
+    }
+    cursors.add(cursor);
+    for (let attempt = 0; ; attempt++) {
+      if (requests >= maxPublicPages) throw new Error('Public browse request limit reached.');
+      requests++;
+      try { current = readRows(cursor, payload.revision); break; }
+      catch (error) {
+        if (![502, 503, 504].includes(error.httpStatus) || attempt >= 2) throw error;
+        wait(2000 * 2 ** attempt);
+      }
+    }
+    if (!current || current.table !== 'listings' || current.data_access !== 'browse' ||
+        current.revision !== payload.revision || typeof current.has_more !== 'boolean' ||
+        current.row_count !== undefined && current.row_count !== payload.row_count ||
+        !Array.isArray(current.oversized_rows) || current.oversized_rows.length) {
+      throw new Error('Public browse publication changed or returned an incomplete page.');
+    }
+    rows.push(...normalizeSample(current.rows));
+  }
+  if (browse && rows.length !== payload.row_count) throw new Error('Public browse download is incomplete.');
   const hash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
-  return { revision: `jsonify-page:${payload.revision}:${hash}`, rows };
+  return { revision: `jsonify-page:${payload.revision}:${hash}`, rows,
+    ...(browse ? { scope: 'public-browse', source_rows: payload.row_count,
+      first_page_hash: firstPageHash } : {}) };
 }
 
 function latestCapture(samples) {
@@ -101,7 +178,8 @@ function latestCapture(samples) {
     .reduce((last, row) => last < row.captured_at ? row.captured_at : last, '');
 }
 
-export function updateSample(directory, read = github, now = new Date(), readPage = publicPage) {
+export function updateSample(directory, read = github, now = new Date(), readPage = publicPage,
+  readRows = publicRows) {
   let samples;
   try { samples = JSON.parse(readFileSync(join(directory, 'samples.json'), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; samples = []; }
@@ -124,8 +202,24 @@ export function updateSample(directory, read = github, now = new Date(), readPag
   }
   const mirrorCapture = latestCapture(samples.filter(sample => revisionPattern.test(sample.revision)));
   if (now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000) {
-    const sample = parsePublicSample(readPage());
-    if (!seen.has(sample.revision)) samples.push(sample);
+    const sample = parsePublicSample(readPage(), readRows, samples);
+    if (!seen.has(sample.revision)) {
+      if (sample.scope === 'public-browse') {
+        const key = row => JSON.stringify(fields.map(field => row[field]));
+        const retained = new Map();
+        for (const previous of samples) for (const row of previous.rows) {
+          const identity = key(row);
+          retained.set(identity, (retained.get(identity) ?? 0) + 1);
+        }
+        sample.rows = sample.rows.filter(row => {
+          const identity = key(row), count = retained.get(identity) ?? 0;
+          if (!count) return true;
+          retained.set(identity, count - 1);
+          return false;
+        });
+      }
+      samples.push(sample);
+    }
   }
   const { listings, daily } = summarizeSamples(samples);
   const observations = samples.flatMap(({revision, rows}) => rows.map(row => ({ ...row, revision })));
@@ -141,8 +235,12 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     last_capture_at: lastCapture,
     freshness: age > 30 * 3_600_000 ? 'stale' : 'fresh',
     first_sold_date: daily[0].sold_date, last_sold_date: daily.at(-1).sold_date,
-    coverage: 'Rotating public sample; not the complete provider dataset, all eBay sales, or TCGplayer sales. Distinct listing ID and sale date pairs, not units or unique transactions.',
+    coverage: 'Retained public samples and browse observations; not all eBay sales or TCGplayer sales. Distinct listing ID and sale date pairs, not units or unique transactions.',
     changes: 'Retained factual listing fields only; images and listing titles omitted. Repeated listing/date pairs count once in summaries. Displayed prices may not be the paid amount; no dollar totals.',
+  };
+  const complete = samples.findLast(sample => sample.scope === 'public-browse');
+  if (complete) coverage.last_complete_publication = {
+    revision: Number(complete.revision.split(':')[1]), rows: complete.source_rows,
   };
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'samples.json'), `${JSON.stringify(samples, null, 2)}\n`);
