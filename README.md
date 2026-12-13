@@ -70,7 +70,7 @@ The two datasets are never added together.
 | 2 | Lucario | 1,652 | 308 |
 | 3 | Eevee | 1,538 | 827 |
 | 4 | Gengar | 1,265 | 532 |
-| 5 | Meowth | 1,198 | 663 |
+| 5 | Meowth | 1,197 | 662 |
 | 6 | Ponyta | 1,098 | 183 |
 | 7 | Mewtwo | 1,074 | 704 |
 | 8 | Umbreon | 1,027 | 405 |
