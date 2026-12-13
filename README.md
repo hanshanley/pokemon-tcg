@@ -71,7 +71,7 @@ The two datasets are never added together.
 | 3 | Eevee | 1,538 | 827 |
 | 4 | Gengar | 1,265 | 532 |
 | 5 | Meowth | 1,200 | 664 |
-| 6 | Ponyta | 1,099 | 184 |
+| 6 | Ponyta | 1,098 | 183 |
 | 7 | Mewtwo | 1,074 | 704 |
 | 8 | Umbreon | 1,028 | 406 |
 | 9 | Mew | 965 | 522 |
