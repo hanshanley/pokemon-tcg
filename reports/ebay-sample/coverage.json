@@ -4,8 +4,8 @@
   "source": "https://www.jsonify.com/datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc",
   "license": "CC BY 4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
-  "revisions": 25,
-  "sample_rows": 26243,
+  "revisions": 26,
+  "sample_rows": 26293,
   "distinct_listings": 3129,
   "last_capture_at": "2026-12-13T09:02:01.343Z",
   "freshness": "fresh",
@@ -16,5 +16,29 @@
   "last_complete_publication": {
     "revision": 31,
     "rows": 25340
-  }
+  },
+  "product_coverage": {
+    "catalog_products": 64179,
+    "catalog_source_build": "2026-12-13T20:06:24+0000",
+    "catalog_status": "downloaded",
+    "observed_card_grade_labels": 20,
+    "observed_catalog_products": 20,
+    "products_without_observations": 64159,
+    "matched_listing_dates": 3129,
+    "unmatched_listing_dates": 0,
+    "marketplace_completeness": "partial_provider_searches",
+    "identity_basis": "Provider card/grade labels matched to catalog set, collector number and card name; not independently verified listing identities.",
+    "missing_products": "No observations means unknown sales, not zero sales or a completed product check."
+  },
+  "downloads": [
+    "observations.csv",
+    "listings.csv",
+    "daily.csv",
+    "samples.json",
+    "product-observations.csv.gz",
+    "product-listings.csv",
+    "product-daily.csv",
+    "products.csv",
+    "product-coverage.csv.gz"
+  ]
 }

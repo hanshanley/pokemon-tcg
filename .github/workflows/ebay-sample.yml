@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - run: node src/ebay-sample.js
+      - run: npm run ebay:sample
       - name: Publish retained sample only
         run: |
           git config user.name "Hans Hanley"

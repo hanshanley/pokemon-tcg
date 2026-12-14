@@ -252,6 +252,33 @@ test('complete public publications retain new facts and multiplicity without dup
   assert.deepEqual(files.map(file => readFileSync(join(dir, file), 'utf8')), before);
 });
 
+test('a recovered mirror never downgrades established full browsing back to its small sample', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const old = '1'.repeat(40), newest = '2'.repeat(40);
+  let recovered = false, pageReads = 0;
+  const first = { ...row, row_key: 'first' };
+  const second = { ...row, row_key: 'second', item_url: 'https://www.ebay.com/itm/456',
+    captured_at: '2026-11-22T09:00:00Z' };
+  const third = { ...second, row_key: 'third', item_url: 'https://www.ebay.com/itm/789' };
+  const read = endpoint => endpoint.includes('/commits?') ?
+    (recovered ? [newest, old] : [old]).map(sha => ({ sha })) : {
+      encoding: 'base64', content: Buffer.from(JSON.stringify(endpoint.endsWith(old) ? [first] : [second])).toString('base64'),
+    };
+  const readPage = () => {
+    pageReads++;
+    return page(recovered ? [first, second, third] : [first], { data_access: 'browse',
+      row_count: recovered ? 3 : 1, revision: recovered ? 28 : 27 });
+  };
+  updateSample(dir, read, new Date('2026-11-21T13:00:00Z'), readPage);
+  recovered = true;
+  const coverage = updateSample(dir, read, new Date('2026-11-22T13:00:00Z'), readPage);
+  assert.equal(pageReads, 2);
+  assert.equal(coverage.sample_rows, 3);
+  assert.equal(coverage.distinct_listings, 3);
+  assert.deepEqual(coverage.last_complete_publication, { revision: 28, rows: 3 });
+});
+
 test('unexpected price units, impossible dates and foreign listing links fail validation', () => {
   for (const overrides of [
     { sold_price: '400' }, { price_basis: 'unknown format' }, { currency: 'EUR' },

@@ -201,7 +201,8 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     seen.add(sha);
   }
   const mirrorCapture = latestCapture(samples.filter(sample => revisionPattern.test(sample.revision)));
-  if (now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000) {
+  if (now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000 ||
+      samples.some(sample => sample.scope === 'public-browse')) {
     const sample = parsePublicSample(readPage(), readRows, samples);
     if (!seen.has(sample.revision)) {
       if (sample.scope === 'public-browse') {

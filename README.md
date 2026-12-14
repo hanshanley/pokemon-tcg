@@ -91,8 +91,25 @@ public Pokemon listings, not the entire market. The scheduled job preserves
 [every retained observation](reports/ebay-sample/observations.csv) and
 [all distinct listing/date pairs](reports/ebay-sample/listings.csv).
 See the [capture date and coverage](reports/ebay-sample/coverage.json).
+The provider searches a selected set of English card/grade combinations, not
+the whole Pokemon TCG catalog. Observation and listing counts are not counts of
+distinct card products. A Pokemon name such as Pikachu is never a product ID.
+[Product-level observations](reports/ebay-sample/product-observations.csv.gz)
+and [listing records](reports/ebay-sample/product-listings.csv) resolve unambiguous
+provider labels to canonical product IDs, sets and collector numbers. Language,
+printing, condition and grading fields stay separate; unreported finishes remain
+unknown. These are provider-label matches,
+not independently verified listing identities; ambiguous and conflicting labels
+remain unmatched. [Product totals](reports/ebay-sample/products.csv) and
+[daily product counts](reports/ebay-sample/product-daily.csv) count listing/date
+pairs, not transactions or units. The [complete catalog coverage download](reports/ebay-sample/product-coverage.csv.gz)
+includes every catalog product, including Japanese and sealed products with no
+observations. `not_observed` means unknown sales, not zero sales or a completed
+source check. Coverage reports the actual observed-product count and catalog gaps.
 If the GitHub sample mirror is more than 30 hours behind, the importer also
-checks the structured public data on Jsonify's live dataset page. When the
+checks the structured public data on Jsonify's live dataset page. Once a full
+public browse publication has been archived, that check continues even if the
+small GitHub sample mirror recovers. When the
 provider permits public browsing, it follows every cursor in that publication,
 serially and at least 500 ms apart, up to 2,000 requests. Temporary gateway
 errors receive at most two retries with backoff, within that same request cap;
