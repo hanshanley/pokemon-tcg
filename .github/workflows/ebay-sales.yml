@@ -20,6 +20,10 @@ on:
           - balanced
           - discover
         default: balanced
+      identity_requests:
+        description: Japanese set identity search pages (0-100, within the same unit/request ceilings)
+        default: '5'
+        required: true
 
 permissions:
   contents: write
@@ -45,6 +49,7 @@ jobs:
           EBAY_SALES_MAX_REQUESTS: ${{ inputs.max_requests || '50' }}
           EBAY_SALES_MAX_UNITS: ${{ inputs.max_units || '50' }}
           EBAY_SALES_MODE: ${{ inputs.mode || 'balanced' }}
+          EBAY_SALES_IDENTITY_REQUESTS: ${{ inputs.identity_requests || '5' }}
         run: npm run ebay:sales
       - name: Publish retained data and resumable quota checkpoint
         if: ${{ always() && steps.collect.outcome != 'skipped' }}

@@ -106,6 +106,19 @@ counts. Product matching requires a specific listing title, set and collector
 number (or sealed-product identity); query IDs and Pokemon names alone are not
 verified product matches. Ambiguous/conflicting matches remain unknown.
 
+Japanese numeric-ID gaps also receive set-wide identity discovery, using up to
+five search pages per run within the same request/unit ceilings. A query alias
+is accepted only after the set search finishes and language, set code, set name
+and a unique native collector number agree. The
+[query identity crosswalk](reports/ebay-sales/query-identities.csv.gz) and
+[every returned identity-search row](reports/ebay-sales/identity-observations.jsonl.gz)
+are downloadable. These metadata matches recover acquisition IDs, not verified
+listing identities or sales coverage. Recovered queries can run beside older
+numeric-ID cursors without rewriting their scopes. Identity discovery errors are
+reported separately and do not block working sale reads, except access denials
+and rate limits. This currently addresses coded Japanese singles, not sealed
+identity matching.
+
 The job batches up to 50 catalog IDs per request, with up to 50 rows per resolved
 card. It defaults to 50 API units and at most 50 requests daily, persisting exact
 batch scopes, cursors and a conservative 1,800-unit project-wide monthly cap.

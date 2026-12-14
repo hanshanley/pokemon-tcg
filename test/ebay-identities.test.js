@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
+import { collectSales } from '../src/ebay-sales.js';
+
+const now = new Date('2026-12-14T14:00:00Z');
+const products = [
+  { product_id: 11, category_id: 85, group_id: 7, name: 'Pansage', set_name: 'SV4K: Ancient Roar', number: '001/066' },
+  { product_id: 12, category_id: 85, group_id: 7, name: 'Ralts', set_name: 'SV4K: Ancient Roar', number: '002/066' },
+];
+const identities = [1, 2].map(n => ({ tcg_card_id: `SV4K-${n}`, card_number: String(n),
+  set_id: 'sv4k', set_name: 'Ancient Roar', language: 'ja', name_en: null }));
+const search = (params, rows = identities, has_more = false) => ({ status: 200, quotaCost: 1,
+  payload: { contract: 'search.v1', request: params, data: { results: rows, pagination: {
+    offset: Number(params.offset), limit: 50, next_cursor: null, has_more,
+  } } } });
+const sale = { sale_id: 'ebay:123:1', tcg_card_id: 'SV4K-1', sold_at: '2026-12-12T00:00:00',
+  price_usd: 2, marketplace: 'ebay', grade_key: 'raw:near_mint', finish: null,
+  edition: null, language: 'ja', excluded: false, is_outlier: false,
+  title: 'Pansage Ancient Roar 001/066 Japanese', url: 'https://www.ebay.com/itm/123' };
+const sales = (rows = [sale], cursor = null) => ({ status: 200, payload: { contract: 'sales.v2',
+  generated_at: now.toISOString(), data: { rows, next_cursor: cursor } } });
+const options = { now, wait: async () => {}, mode: 'discover', maxRequests: 5, maxUnits: 10 };
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-identities-'));
+  t.after(() => rmSync(dir, { recursive: true })); return dir;
+}
+
+test('set-wide identities recover Japanese queries without treating query targets as listing matches', async t => {
+  const dir = fixture(t);
+  const result = await collectSales(dir, products, { ...options, identityRequests: 1,
+    readIdentities: async params => { assert.equal(params.q, 'Ancient Roar'); return search(params); },
+    read: async params => { assert.equal(params.ids, 'SV4K-1,SV4K-2'); return sales([{ ...sale, title: 'Pansage' }]); },
+  });
+  assert.equal(result.verified_query_aliases, 2);
+  assert.equal(result.observations, 1);
+  assert.equal(result.matched_catalog_products, 0);
+  assert.equal(result.monthly_reserved_units, 3);
+  const pages = gunzipSync(readFileSync(join(dir, 'identity-observations.jsonl.gz'))).toString().trim().split('\n');
+  assert.equal(JSON.parse(pages[0]).rows.length, 2);
+});
+
+test('ambiguous native collector numbers never become acquisition aliases', async t => {
+  const duplicate = products.map(p => ({ ...p, number: '001/066' }));
+  const result = await collectSales(fixture(t), duplicate, { ...options, identityRequests: 1,
+    readIdentities: async params => search(params),
+    read: async params => { assert.equal(params.ids, '11,12'); return sales([]); },
+  });
+  assert.equal(result.verified_query_aliases, 0);
+});
+
+test('identity pagination resumes before publishing aliases and every metadata row remains downloadable', async t => {
+  const dir = fixture(t);
+  let result = await collectSales(dir, products, { ...options, maxRequests: 1, identityRequests: 1,
+    readIdentities: async params => search(params, identities, true),
+    read: async () => { throw Error('identity request consumed this run budget'); },
+  });
+  assert.equal(result.verified_query_aliases, 0);
+  result = await collectSales(dir, products, { ...options, identityRequests: 1,
+    readIdentities: async params => { assert.equal(params.offset, '50'); return search(params, []); },
+    read: async params => { assert.equal(params.ids, 'SV4K-1,SV4K-2'); return sales(); },
+  });
+  assert.equal(result.verified_query_aliases, 2);
+  assert.equal(result.observations, 1);
+  assert.equal(gunzipSync(readFileSync(join(dir, 'identity-observations.jsonl.gz'))).toString().trim().split('\n').length, 2);
+});
+
+test('new aliases do not rewrite active cursor scopes, but replace rejected numeric IDs afterward', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products, { ...options, maxRequests: 1, read: async () => sales([], 'older') });
+  const scopes = [];
+  const recovered = await collectSales(dir, products, { ...options, mode: 'balanced', identityRequests: 1,
+    readIdentities: async params => search(params), read: async params => {
+      scopes.push(params.ids);
+      if (params.ids === '11,12') { assert.equal(params.cursor, 'older'); return sales([]); }
+      assert.equal(params.ids, 'SV4K-1,SV4K-2'); assert.equal(params.cursor, null); return sales();
+    },
+  });
+  assert.deepEqual(scopes, ['SV4K-1,SV4K-2', '11,12']);
+  assert.equal(recovered.observations, 1);
+  const result = await collectSales(dir, products, { ...options, mode: 'balanced', now: new Date('2026-12-15T14:00:00Z'), read: async params => {
+    assert.equal(params.ids, 'SV4K-1,SV4K-2'); assert.equal(params.cursor, null); return sales();
+  } });
+  assert.equal(result.observations, 1);
+  assert.equal(result.matched_catalog_products, 1);
+});
+
+test('identity outages leave sales working, but access denials never fall through to another request', async t => {
+  const result = await collectSales(fixture(t), products, { ...options, identityRequests: 1,
+    readIdentities: async () => ({ status: 503 }), read: async () => sales(),
+  });
+  assert.equal(result.observations, 1);
+  assert.equal(result.identity_discovery_error.status, 503);
+  await assert.rejects(collectSales(fixture(t), products, { ...options, identityRequests: 1,
+    readIdentities: async () => ({ status: 403 }), read: async () => { throw Error('must not fetch sales'); },
+  }), /HTTP 403/);
+});
+
+test('newly recovered aliases are not also queued as redundant daily refreshes', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products, { ...options, read: async () => sales([]) });
+  let calls = 0;
+  await collectSales(dir, products, { ...options, now: new Date('2026-12-15T14:00:00Z'), mode: 'balanced', identityRequests: 1,
+    readIdentities: async params => search(params), read: async params => {
+      calls++; assert.equal(params.ids, 'SV4K-1,SV4K-2'); return sales();
+    },
+  });
+  assert.equal(calls, 1);
+});

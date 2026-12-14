@@ -62,6 +62,19 @@ provider IDs also returned HTTP 500, and public catalog lookups returned 502;
 no alternate-ID matches were invented. Subsequent lexical search verified the
 Japanese sales ID `SV4K-1`, distinct from the rejected catalog-image ID
 `sv4k_ja-1`; that canonical ID returned actual eBay sales for Ancient Roar Pansage.
+The collector now discovers Japanese query identities by native set name through
+`GET /search?q=<set-name>&language=ja&limit=50&offset=<offset>`, following the
+documented offset pagination. Set-filtered and empty-query alternatives failed
+live checks; the set-name query returned the full first page successfully.
+Aliases are published only after that set's search pages finish, and require
+matching language, set code, set name and a unique native collector number.
+Ambiguous native numbers or multiple provider identities are not guessed.
+All returned search rows are archived separately, including unmatched metadata.
+Five identity pages per normal run share the existing request/unit limits.
+Recovered aliases receive acquisition priority even if an older numeric scope
+is still paginating; the older cursor and exact input list remain unchanged.
+This is identity recovery for coded Japanese singles, not a substitute sales
+dataset, verified listing classification, or sealed-product coverage.
 First-page 5xx scopes can be bisected within the same request/unit ceilings;
 unchanged scopes are not retried. Single-ID and already-cursored failures are
 deferred six hours, and three consecutive 5xx responses stop the pass. Denials
