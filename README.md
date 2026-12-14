@@ -66,14 +66,14 @@ The two datasets are never added together.
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 16,286 | 4,243 |
+| 1 | Pikachu | 16,282 | 4,239 |
 | 2 | Eevee | 1,243 | 739 |
 | 3 | Mew | 901 | 508 |
-| 4 | Meowth | 887 | 715 |
+| 4 | Meowth | 882 | 714 |
 | 5 | Gengar | 881 | 532 |
 | 6 | Rayquaza | 880 | 325 |
-| 7 | Mewtwo | 874 | 583 |
-| 8 | Umbreon | 775 | 377 |
+| 7 | Mewtwo | 873 | 582 |
+| 8 | Umbreon | 774 | 376 |
 | 9 | Charizard | 661 | 611 |
 | 10 | Greninja | 639 | 455 |
 
