@@ -73,7 +73,7 @@ The two datasets are never added together.
 | 5 | Meowth | 1,194 | 659 |
 | 6 | Ponyta | 1,097 | 182 |
 | 7 | Mewtwo | 1,069 | 699 |
-| 8 | Umbreon | 1,011 | 401 |
+| 8 | Umbreon | 1,010 | 400 |
 | 9 | Mew | 960 | 517 |
 | 10 | Charizard | 893 | 671 |
 

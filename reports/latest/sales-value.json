@@ -1,17 +1,17 @@
 {
   "title": "Daily Pokemon sales value on TCGplayer",
   "caption": "Daily observed Pokemon item-value bounds on TCGplayer, across English and Japanese catalog products. Bounds sum SKU-day quantities multiplied by actual low/high unit sale prices; they are not a confidence interval or exact revenue. Shipping and tax are excluded. Only closed source dates supported by verified catalog sweeps and complete price coverage are plotted. The line joins daily range midpoints, not estimated revenue; shading spans the actual low/high bounds. Only consecutive verified dates are joined; gaps are not interpolated. Unverified dates and incomplete prices remain in the CSV. A catalog sweep is not a certified marketplace total.",
-  "alt": "Pokemon sales value from 2026-10-06 to 2026-12-11. A line joins range midpoints with a shaded low-high band, not confidence intervals. Missing or unverified dates break the line and band. 67 dates shown. 6 retained dates excluded because coverage was unverified or preliminary. Latest collection sweep: 43,854 / 64,179 products checked; 0 failed. 0 dates omitted for incomplete prices.",
+  "alt": "Pokemon sales value from 2026-10-06 to 2026-12-11. A line joins range midpoints with a shaded low-high band, not confidence intervals. Missing or unverified dates break the line and band. 67 dates shown. 7 retained dates excluded because coverage was unverified or preliminary. Latest collection sweep: 45,854 / 64,179 products checked; 0 failed. 0 dates omitted for incomplete prices.",
   "source_sha256": {
-    "daily-trading.csv": "74be06c2b07c1f62d35a9973093c32511474a641851368f86deb7ee7cb976a97",
-    "coverage.json": "37354b0218f6c309f4f614b84b79c0512ab90e46767cc881267d06c9774e24bf"
+    "daily-trading.csv": "228b59edaccb9d96d869a202f6cf2f729d88b5ab292dc060bf188c97339b8317",
+    "coverage.json": "93414cc7665ab82fdc34e39f7feae24ab49bf032033c709bc2eb66e62a1a7c99"
   },
   "files_sha256": {
-    "sales-value.svg": "9233ad07973b6e66bcfdb6dae0ff132f1c5ae767f3a7c697b4336d7efad43a9b",
-    "sales-value.png": "98bba7d3428a7fd5fd12333b9430993c3d18f9cd10bb5fa3286d749bce8e07a8",
-    "sales-value-moe.svg": "8fe0e5b50fc819a3aafb2ec32540b71626922a64e00d743368cb51ec99703e84",
-    "sales-value-moe.png": "0a7928b7eddc32436f7d9f89cd30c6986cbefe5f742e37a45258febfebeb28c7",
-    "sales-value.csv": "af4942e52ac857500219542d6f74aa12f4069d3a531af89f395d37b534da848c"
+    "sales-value.svg": "93551b1cd9cf9f8955a5246644dd43e8b7e6be55b90387f9666a3cd7872ffa69",
+    "sales-value.png": "ce56bcd4e1f14548e0efb795df7ff6d8240f1c968714d258335ef6e9fdd068de",
+    "sales-value-moe.svg": "2782ba84d84467640b45316a56ad923fc2960fab3e3367ba53c54daabfaeb488",
+    "sales-value-moe.png": "2513b157c394ec8a12cfa9aea046269e88ab9ea9f58f7924ff3fc6dd16bd58e9",
+    "sales-value.csv": "32a5d81ce44971716842c6e6ffe3a973eb1fd6c066a71632335bab2dcc437e74"
   },
   "backgrounds": {
     "sales-value": "#F7F5F0",
@@ -20,12 +20,12 @@
   "latest_sweep": {
     "date_utc": "2026-12-13",
     "status": "paused",
-    "updated_at": "2026-12-13T23:45:09.271Z",
+    "updated_at": "2026-12-14T00:24:52.581Z",
     "products_expected": 64179,
-    "products_checked": 43854,
-    "products_with_history": 39679,
-    "products_without_history": 4175,
+    "products_checked": 45854,
+    "products_with_history": 40944,
+    "products_without_history": 4910,
     "products_failed": 0
   },
-  "rows": 73
+  "rows": 74
 }
