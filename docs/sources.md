@@ -18,11 +18,11 @@ Jsonify panel, queries come from our full current English/Japanese product
 catalog, with sets and numbered/nonnumbered products interleaved. This expands
 actual acquisition; it does not establish full-catalog or marketplace coverage.
 The [coverage report](../reports/ebay-sales/coverage.json) distinguishes acquired
-provider cards, canonical listing-title matches, unlinked records, unsupported
+provider cards, canonical listing-title matches, unlinked records, unmapped query
 IDs and pagination backlog. All retained observations, including corrections
 and records without listing URLs, are downloadable, not just coverage metadata.
 
-The intentionally keyless REST endpoint is `/api/v3/sales?ids=<tcgplayer_id>&source=ebay&limit=50`.
+The intentionally keyless REST endpoint is `/api/v3/sales?ids=<comma-separated-tcgplayer-ids>&source=ebay&limit=50`.
 It returns `sales.v2`, listing titles/links where available, provider sale/card
 IDs, source timestamps, nullable reported USD prices and grading/printing fields.
 Some eBay-labelled rows have `pricecharting:` IDs; those identities are retained
@@ -33,19 +33,33 @@ No quantities, paid-price verification or source timezone are supplied.
 The [current API contract](https://silphcoanalytics.xyz/docs/reference/api-contracts.md)
 and live quota headers report 2,000 monthly public units, despite older wording
 on the [terms page](https://silphcoanalytics.xyz/terms). Reads generally charge per
-resolved card, not per HTTP request. The collector requests one catalog ID at a
-time, obeys source quota headers/429s, sends an identifying User-Agent, and
-persists a conservative 1,800-request monthly project ceiling across runners.
+resolved card, not per HTTP request. A live mixed request containing two valid
+and two unmapped IDs cost two units, versus four one-ID requests. Individual
+unmapped-ID validation responses were nevertheless billed one unit, contradicting
+the contract's free-validation wording. The collector therefore batches up to
+50 catalog IDs, reserves one unit per requested ID before each call, and only
+releases reservation according to an explicit `X-Quota-Cost` response header.
+Missing cost headers retain the full reservation. It obeys source quota headers
+and 429s, sends an identifying User-Agent, and persists a conservative 1,800-unit
+monthly project ceiling across runners. Legacy charged requests remain reserved
+when upgrading; legacy source cursors retain their original one-ID scopes.
 It never uses runner/IP rotation to replenish the allowance. Default collection
-is 50 requests per day. Attribution is preserved; no CC BY license is asserted.
+is 50 units and at most 50 requests per day. A discovery mode reads new batches
+without discarding outstanding pagination. Attribution is preserved; no CC BY
+license is asserted.
 
 Live date-filtered and whole-set requests returned HTTP 500, so they are not
 used as a shortcut to bulk coverage. The collector reads the provider's default
 public tape and preserves opaque cursors. Hidden outliers/exclusions, a changing
 tape and unknown default retention prevent unlimited-history/completeness claims.
-Sealed and Japanese IDs tested so far were often unmapped; explicit per-ID
+Sealed and Japanese numeric IDs tested so far were often unmapped; explicit
 `unmapped_tcgplayer_id` responses are recorded and rechecked after 30 days, not
-treated as zero sales or allowed to block unrelated products. Other HTTP errors
+treated as zero sales or proof that the products are unsupported. Mixed successful
+batches were observed silently omitting unmapped IDs, without `data.invalid`;
+batch completion therefore means only that requested scope was read, not that
+every product was resolved or its complete sales obtained. Alternate Japanese
+provider IDs also returned HTTP 500, and public catalog lookups returned 502;
+no alternate-ID matches were invented. Other HTTP errors
 stop without retries and preserve prior rows/checkpoints. An empty successful
 page remains unknown coverage. The source archive, listing counts and Jsonify
 sample remain separate and must not be added to overlapping TCGplayer totals.

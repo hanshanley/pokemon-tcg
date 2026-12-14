@@ -93,7 +93,7 @@ English/Japanese catalog, including new products, sealed products, trainers and
 energies, interleaving sets and product categories. **Queued is not collected:**
 the provider does not support every catalog ID, and its public allowance cannot
 cover the entire catalog daily. The [coverage report](reports/ebay-sales/coverage.json)
-shows actual retained sales, supported reads, unsupported IDs and pending pages.
+shows actual retained sales, query attempts, unmapped numeric IDs and pending pages.
 
 Download [every retained observation](reports/ebay-sales/observations.csv.gz),
 [distinct linked listing/date records](reports/ebay-sales/listings.csv.gz),
@@ -106,11 +106,21 @@ counts. Product matching requires a specific listing title, set and collector
 number (or sealed-product identity); query IDs and Pokemon names alone are not
 verified product matches. Ambiguous/conflicting matches remain unknown.
 
-The job defaults to 50 requests daily and persists cursors and a conservative
-1,800-request project-wide monthly cap across reruns and runner changes. It
+The job batches up to 50 catalog IDs per request, with up to 50 rows per resolved
+card. It defaults to 50 API units and at most 50 requests daily, persisting exact
+batch scopes, cursors and a conservative 1,800-unit project-wide monthly cap.
+Each batch's maximum charge is reserved before the request; only an explicit
+`X-Quota-Cost` can release unused reservation. A missing cost header keeps the
+full reservation. Existing single-card cursors and charged requests migrate
+without resetting the allowance or deleting history. A `discover` dispatch mode
+prioritizes unread products while preserving older backfill cursors. Set groups
+are interleaved from both ends of native group-ID order, so newer groups are
+not placed behind every historic set. The collector
 honors provider limits, never switches identities to evade them, and retains
-completed pages before advancing checkpoints. Explicit unsupported-ID replies
-do not block other products and are rechecked after 30 days. Other source
+completed pages before advancing checkpoints. Explicit unmapped-ID replies
+do not block other products and are rechecked after 30 days; they do not prove
+that the products themselves are unsupported. Mixed batches can silently omit
+IDs: a read batch never certifies that every requested product was resolved. Other source
 errors remain visible and stop the run without retries. Reads use the verified
 `source=ebay` public tape: date-filtered and set-wide reads failed live tests.
 Exhausting that tape is not proof of complete history, current sales or all-country

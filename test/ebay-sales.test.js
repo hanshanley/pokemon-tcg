@@ -28,12 +28,14 @@ function fixture(t) {
 }
 const readState = dir => JSON.parse(readFileSync(join(dir, 'state.json')));
 const readArchive = dir => gunzipSync(readFileSync(join(dir, 'observations.jsonl.gz'))).toString('utf8');
-const options = read => ({ now, read, wait: async () => {} });
+const options = read => ({ now, read, batchSize: 1, wait: async () => {} });
 
 test('the queue covers all products, interleaves sets, and automatically includes newly added IDs', () => {
   assert.deepEqual(catalogQueue(products, {}).map(p => p.product_id), [1, 3, 4, 2]);
   assert.deepEqual(catalogQueue(products, { 1: {} }).map(p => p.product_id), [3, 4, 2]);
   assert.equal(catalogQueue([...products, { ...products[0], product_id: 5 }], {}).length, 5);
+  const groups = [10, 20, 30, 40].map((group_id, i) => ({ ...products[0], group_id, product_id: i + 1 }));
+  assert.deepEqual(catalogQueue(groups, {}).map(p => p.group_id), [40, 10, 30, 20]);
 });
 
 test('normalization preserves unknown variants and rejects non-sales, bad dates, and incomplete pages', () => {
@@ -130,7 +132,7 @@ test('explicitly unmapped products do not block collection and are not falsely r
       details: { invalid: [{ input: '1', tcgplayer_id: 1, reason: 'unmapped_tcgplayer_id' }] } } },
   } : page([sale(params.ids)])));
   assert.equal(result.products_queried, 4);
-  assert.equal(result.products_unsupported_by_provider, 1);
+  assert.equal(result.products_with_unmapped_query_ids, 1);
   assert.equal(result.products_without_returned_rows, 0);
   assert.equal(result.observations, 3);
   await collectSales(dir, products, { ...options(async params => {
@@ -145,7 +147,7 @@ test('explicitly unmapped products do not block collection and are not falsely r
 test('monthly allowance is persistent across reruns and new months do not discard data or cursors', async t => {
   const dir = fixture(t), single = products.slice(0, 1);
   await collectSales(dir, single, { ...options(async () => page([sale()], 'next')), maxRequests: 1 });
-  const state = readState(dir); state.monthly_requests = 1799;
+  const state = readState(dir); state.monthly_requests = 1799; state.monthly_units = 1799;
   writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
   let calls = 0;
   let result = await collectSales(dir, single, options(async () => { calls++; return page([], 'last'); }));
@@ -173,4 +175,71 @@ test('denials, gateway errors, malformed records, and repeated cursors stop with
   const result = await collectSales(dir, products, options(async () => ({ status: 429 })));
   assert.equal(result.monthly_requests, 1);
   assert.equal(result.stop_reason, 'provider_rate_or_quota_limit');
+});
+
+test('batches retain more than 50 rows and reconcile observed charges instead of billing every unmapped ID', async t => {
+  const dir = fixture(t), catalog = Array.from({ length: 100 }, (_, i) => ({ ...products[0], product_id: i + 1000 }));
+  let calls = 0;
+  const result = await collectSales(dir, catalog, { ...options(async params => {
+    assert.equal(params.ids.split(',').length, 50);
+    const response = page(Array.from({ length: 100 }, (_, i) => sale(String(100000 + calls * 100 + i))));
+    calls++;
+    return { ...response, quotaCost: 2 };
+  }), batchSize: 50, maxUnits: 52, maxRequests: 2 });
+  assert.equal(calls, 2);
+  assert.equal(result.observations, 200);
+  assert.equal(result.products_queried, 100);
+  assert.equal(result.monthly_requests, 2);
+  assert.equal(result.monthly_reserved_units, 4);
+  assert.equal(result.products_with_unmapped_query_ids, 0);
+  assert.equal(result.matched_catalog_products, 0);
+  assert.equal(readState(dir).progress[1000].status, 'batch_scope_read_not_product_verified');
+});
+
+test('all-unmapped batches cost their reported minimum without claiming the products do not exist', async t => {
+  const dir = fixture(t);
+  const result = await collectSales(dir, products, { ...options(async params => ({
+    status: 400, quotaCost: 1, payload: { contract: 'error.v1', error: { code: 'invalid_query', details: {
+      invalid: params.ids.split(',').map(input => ({ input, tcgplayer_id: Number(input), reason: 'unmapped_tcgplayer_id' })),
+    } } },
+  })), batchSize: 50 });
+  assert.equal(result.products_with_unmapped_query_ids, 4);
+  assert.equal(result.monthly_reserved_units, 1);
+  assert.equal(result.pending_batches, 0);
+  assert.equal(result.observations, 0);
+});
+
+test('discovery leaves older cursors intact and batch pagination resumes its exact original ID scope', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products.slice(0, 1), { ...options(async () => page([sale()], 'older')), maxRequests: 1 });
+  let scope;
+  await collectSales(dir, products, { ...options(async params => {
+    scope = params.ids;
+    assert.ok(!scope.split(',').includes('1'));
+    return page([sale('456')], 'newer');
+  }), batchSize: 50, mode: 'discover', maxRequests: 1 });
+  assert.equal(readState(dir).progress[1].cursor, 'older');
+  await collectSales(dir, products, { ...options(async params => {
+    assert.equal(params.ids, '1'); assert.equal(params.cursor, 'older'); return page();
+  }), batchSize: 50, maxRequests: 1 });
+  await collectSales(dir, [...products, { ...products[0], product_id: 5 }], { ...options(async params => {
+    if (params.ids === '5') return page();
+    assert.equal(params.ids, scope); assert.equal(params.cursor, 'newer'); return page([sale('789')]);
+  }), batchSize: 50, maxRequests: 2 });
+  assert.equal(readArchive(dir).trim().split('\n').length, 3);
+});
+
+test('legacy checkpoints migrate without resetting charged requests, history, or source cursors', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, { ...options(async () => page([sale()], 'legacy')), maxRequests: 1 });
+  const before = readFileSync(join(dir, 'observations.jsonl.gz')), state = readState(dir);
+  state.version = 1; state.cursors_seen = { 1: ['legacy'] };
+  delete state.batches; delete state.next_batch; delete state.monthly_units;
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  const result = await collectSales(dir, single, options(async params => {
+    assert.equal(params.ids, '1'); assert.equal(params.cursor, 'legacy'); return page([sale('456')]);
+  }));
+  assert.equal(result.monthly_reserved_units, 2);
+  assert.equal(result.observations, 2);
+  assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')).subarray(0, before.length), before);
 });

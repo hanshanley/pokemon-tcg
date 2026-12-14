@@ -6,9 +6,20 @@ on:
   workflow_dispatch:
     inputs:
       max_requests:
-        description: Bounded public requests (1-500; monthly project cap still applies)
+        description: Maximum HTTP requests (1-500; unit ceilings still apply)
         default: '50'
         required: true
+      max_units:
+        description: Maximum reserved API units (1-1800; monthly project cap still applies)
+        default: '50'
+        required: true
+      mode:
+        description: Balanced discovery/backfill/refresh, or prioritize unread products
+        type: choice
+        options:
+          - balanced
+          - discover
+        default: balanced
 
 permissions:
   contents: write
@@ -32,6 +43,8 @@ jobs:
         id: collect
         env:
           EBAY_SALES_MAX_REQUESTS: ${{ inputs.max_requests || '50' }}
+          EBAY_SALES_MAX_UNITS: ${{ inputs.max_units || '50' }}
+          EBAY_SALES_MODE: ${{ inputs.mode || 'balanced' }}
         run: npm run ebay:sales
       - name: Publish retained data and resumable quota checkpoint
         if: ${{ always() && steps.collect.outcome != 'skipped' }}
