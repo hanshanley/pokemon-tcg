@@ -9,7 +9,7 @@ import { productResolver, readProductCatalog } from './ebay-products.js';
 const endpoint = 'https://silphcoanalytics.xyz/api/v3/sales';
 const monthlyBudget = 1800;
 const observationFields = ['sale_id', 'source_card_id', 'item_id', 'sold_date', 'source_sold_at',
-  'reported_price_usd', 'marketplace', 'grade_key', 'finish', 'edition', 'language',
+  'reported_price_usd', 'marketplace', 'grade_key', 'finish', 'edition', 'stamp', 'language',
   'excluded', 'is_outlier', 'item_url', 'captured_at', 'source_generated_at',
   'product_id', 'product_name', 'set_name', 'collector_number', 'product_match_status'];
 
@@ -38,24 +38,24 @@ export function normalizeSales(payload, now, maxRows = 50) {
       Date.parse(payload.generated_at) > now.getTime() + 300000) {
     throw new Error('Invalid, truncated, or changed public sales response.');
   }
-  return payload.data.rows.map(row => {
+  return payload.data.rows.map((row, index) => {
     const url = typeof row.url === 'string' &&
       /^https:\/\/www\.ebay\.(?:com|ca|de|it|co\.uk|com\.au|com\.hk|com\.my|com\.sg)\/itm\/(\d+)(?:[?#].*)?$/.exec(row.url);
     const soldDate = typeof row.sold_at === 'string' && row.sold_at.slice(0, 10);
     if (row.url !== null && !url || !/^ebay(?:_[a-z]{2})?$/.test(row.marketplace) ||
-        typeof row.sale_id !== 'string' || !/^[a-z0-9_]+:[a-z0-9:_-]+$/i.test(row.sale_id) ||
+        typeof row.sale_id !== 'string' || !/^\S{1,512}$/.test(row.sale_id) ||
         typeof row.tcg_card_id !== 'string' || !row.tcg_card_id.trim() ||
         !soldDate || !date(soldDate) || soldDate > now.toISOString().slice(0, 10) ||
         row.price_usd !== null && (!Number.isFinite(row.price_usd) || row.price_usd < 0) ||
-        !['grade_key', 'finish', 'edition', 'language', 'title'].every(key =>
+        !['grade_key', 'finish', 'edition', 'stamp', 'language', 'title'].every(key =>
           row[key] == null || typeof row[key] === 'string') ||
         !['excluded', 'is_outlier'].every(key => row[key] == null || typeof row[key] === 'boolean')) {
-      throw new Error('Invalid public eBay sale record; no page was retained.');
+      throw new Error(`Invalid public eBay sale at row ${index}, card ${row.tcg_card_id}, sale ${row.sale_id}; no page was retained.`);
     }
     return { sale_id: row.sale_id, source_card_id: row.tcg_card_id, item_id: url?.[1] ?? null,
       sold_date: soldDate, source_sold_at: row.sold_at, reported_price_usd: row.price_usd,
       marketplace: row.marketplace, grade_key: row.grade_key ?? null, finish: row.finish ?? null,
-      edition: row.edition ?? null, language: row.language ?? null,
+      edition: row.edition ?? null, stamp: row.stamp ?? null, language: row.language ?? null,
       excluded: row.excluded ?? null, is_outlier: row.is_outlier ?? null,
       item_url: row.url, title: row.title ?? '', captured_at: now.toISOString(),
       source_generated_at: payload.generated_at };
@@ -212,7 +212,9 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   const observations = existsSync(archivePath) ? gunzipSync(readFileSync(archivePath)).toString('utf8')
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
   const hash = row => createHash('sha256').update(JSON.stringify(Object.fromEntries(
-    Object.entries(row).filter(([key]) => !['captured_at', 'source_generated_at'].includes(key))))).digest('hex');
+    Object.entries({ ...row, stamp: row.stamp ?? null })
+      .filter(([key]) => !['captured_at', 'source_generated_at'].includes(key))
+      .sort(([a], [b]) => a.localeCompare(b))))).digest('hex');
   const seen = new Set(observations.map(hash));
   if (!existsSync(archivePath)) writeFileSync(archivePath, gzipSync(''));
   const pending = Object.values(state.batches), active = new Set(pending.flatMap(batch => batch.product_ids));

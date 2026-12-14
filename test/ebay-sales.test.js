@@ -43,6 +43,11 @@ test('normalization preserves unknown variants and rejects non-sales, bad dates,
   assert.equal(normalized.reported_price_usd, 2.5);
   assert.equal(normalized.source_sold_at, '2026-12-12T00:00:00');
   assert.equal(normalized.finish, null);
+  const numeric = normalizeSales(page([sale('406356045302', {
+    sale_id: '406356045302', stamp: 'master_ball',
+  })]).payload, now)[0];
+  assert.equal(numeric.sale_id, '406356045302');
+  assert.equal(numeric.stamp, 'master_ball');
   for (const changed of [{ marketplace: 'tcgplayer' }, { sold_at: '2026-12-32' },
     { sold_at: '2026-12-15' }, { price_usd: -1 }, { url: 'https://other.example/itm/123' }]) {
     assert.throws(() => normalizeSales(page([sale('123', changed)]).payload, now));
