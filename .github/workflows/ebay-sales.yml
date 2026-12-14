@@ -1,0 +1,49 @@
+name: Retain catalog-driven eBay sales
+
+on:
+  schedule:
+    - cron: '40 15 * * *'
+  workflow_dispatch:
+    inputs:
+      max_requests:
+        description: Bounded public requests (1-500; monthly project cap still applies)
+        default: '50'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pokemon-ebay-sales
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Retain public sale records within the shared monthly allowance
+        id: collect
+        env:
+          EBAY_SALES_MAX_REQUESTS: ${{ inputs.max_requests || '50' }}
+        run: npm run ebay:sales
+      - name: Publish retained data and resumable quota checkpoint
+        if: ${{ always() && steps.collect.outcome != 'skipped' }}
+        run: |
+          if [ ! -d reports/ebay-sales ]; then exit 0; fi
+          git config user.name "Hans Hanley"
+          git config user.email "22331826+hanshanley@users.noreply.github.com"
+          git add -- reports/ebay-sales
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Retain catalog-driven eBay sale records"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1

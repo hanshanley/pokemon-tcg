@@ -84,6 +84,45 @@ catalog sweep. Counts can still be revised and are not marketplace totals.
 Tag-team cards count toward each tagged Pokemon, so rows are not additive.
 [Download all Pokemon and dates](reports/latest/pokemon-daily.csv).
 
+## Catalog-driven eBay sales archive
+
+The [daily catalog-driven collector](.github/workflows/ebay-sales.yml) reads
+[SilphCo Analytics's public API](https://silphcoanalytics.xyz/docs/api/getting-started),
+without an API key or a fixed popular-card list. It queues the full current
+English/Japanese catalog, including new products, sealed products, trainers and
+energies, interleaving sets and product categories. **Queued is not collected:**
+the provider does not support every catalog ID, and its public allowance cannot
+cover the entire catalog daily. The [coverage report](reports/ebay-sales/coverage.json)
+shows actual retained sales, supported reads, unsupported IDs and pending pages.
+
+Download [every retained observation](reports/ebay-sales/observations.csv.gz),
+[distinct linked listing/date records](reports/ebay-sales/listings.csv.gz),
+[daily linked-listing counts](reports/ebay-sales/daily.csv), and the
+[complete catalog and query statuses](reports/ebay-sales/catalog-coverage.csv.gz).
+The [append-only source archive](reports/ebay-sales/observations.jsonl.gz) also
+preserves listing titles and source identities. Unlinked source records remain
+in the observation downloads but never acquire invented listing IDs or listing
+counts. Product matching requires a specific listing title, set and collector
+number (or sealed-product identity); query IDs and Pokemon names alone are not
+verified product matches. Ambiguous/conflicting matches remain unknown.
+
+The job defaults to 50 requests daily and persists cursors and a conservative
+1,800-request project-wide monthly cap across reruns and runner changes. It
+honors provider limits, never switches identities to evade them, and retains
+completed pages before advancing checkpoints. Explicit unsupported-ID replies
+do not block other products and are rechecked after 30 days. Other source
+errors remain visible and stop the run without retries. Reads use the verified
+`source=ebay` public tape: date-filtered and set-wide reads failed live tests.
+Exhausting that tape is not proof of complete history, current sales or all-country
+coverage. Provider-hidden outliers/exclusions remain unavailable.
+
+These are provider-reported comparable sales, not verified paid prices or unit
+quantities. Preserve the source's date/time convention; timezone is not reported.
+Corrections are retained, and linked listing/date pairs are deduplicated for
+counts. Never add this overlapping archive to Jsonify or TCGplayer totals.
+Data: [SilphCo Analytics](https://silphcoanalytics.xyz/terms); no CC BY license
+is asserted for this separate source.
+
 ## Daily eBay sample
 
 The [daily eBay listing counts](reports/ebay-sample/daily.csv) track Jsonify's
@@ -142,6 +181,7 @@ and listing titles and count repeated listing/date pairs once.
 | Per Pokemon, daily | [Units, transactions and dollars](reports/latest/pokemon-sales-value.csv) | Included in the daily-volume release |
 | Per set, daily | [Units, transactions and dollars](reports/latest/set-daily-trading.csv) | Included in the daily-volume release |
 | Individual sales | [Every captured sale](reports/individual-sales/transactions.csv), [daily captured dollars](reports/individual-sales/daily-sales.csv) | [Complete CSV and public-only SQLite archive](https://github.com/hanshanley/pokemon-tcg/releases/tag/individual-sales) |
+| Catalog-driven eBay observations | [Actual coverage and backlog](reports/ebay-sales/coverage.json), [daily linked-listing counts](reports/ebay-sales/daily.csv) | [All retained observations (CSV.gz)](reports/ebay-sales/observations.csv.gz), [linked listings (CSV.gz)](reports/ebay-sales/listings.csv.gz), [source archive](reports/ebay-sales/observations.jsonl.gz) |
 | Collection coverage | [Catalog sweep and price coverage](reports/latest/coverage.json), [individual-sale checks and gaps](reports/individual-sales/coverage.json) | Coverage files accompany both releases |
 
 Downloads contain all matching retained records, not just rankings or metadata.

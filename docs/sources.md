@@ -12,6 +12,44 @@ Different marketplaces and overlapping providers must remain separate.
 
 ## Connected sources
 
+**SilphCo Analytics public eBay tape** was live-verified on **December 14, 2026**
+and connected through [`npm run ebay:sales`](../src/ebay-sales.js). Unlike the
+Jsonify panel, queries come from our full current English/Japanese product
+catalog, with sets and numbered/nonnumbered products interleaved. This expands
+actual acquisition; it does not establish full-catalog or marketplace coverage.
+The [coverage report](../reports/ebay-sales/coverage.json) distinguishes acquired
+provider cards, canonical listing-title matches, unlinked records, unsupported
+IDs and pagination backlog. All retained observations, including corrections
+and records without listing URLs, are downloadable, not just coverage metadata.
+
+The intentionally keyless REST endpoint is `/api/v3/sales?ids=<tcgplayer_id>&source=ebay&limit=50`.
+It returns `sales.v2`, listing titles/links where available, provider sale/card
+IDs, source timestamps, nullable reported USD prices and grading/printing fields.
+Some eBay-labelled rows have `pricecharting:` IDs; those identities are retained
+without pretending they identify independent eBay transactions. Source IDs may
+combine editions/variants. A query target is not a verified product match.
+No quantities, paid-price verification or source timezone are supplied.
+
+The [current API contract](https://silphcoanalytics.xyz/docs/reference/api-contracts.md)
+and live quota headers report 2,000 monthly public units, despite older wording
+on the [terms page](https://silphcoanalytics.xyz/terms). Reads generally charge per
+resolved card, not per HTTP request. The collector requests one catalog ID at a
+time, obeys source quota headers/429s, sends an identifying User-Agent, and
+persists a conservative 1,800-request monthly project ceiling across runners.
+It never uses runner/IP rotation to replenish the allowance. Default collection
+is 50 requests per day. Attribution is preserved; no CC BY license is asserted.
+
+Live date-filtered and whole-set requests returned HTTP 500, so they are not
+used as a shortcut to bulk coverage. The collector reads the provider's default
+public tape and preserves opaque cursors. Hidden outliers/exclusions, a changing
+tape and unknown default retention prevent unlimited-history/completeness claims.
+Sealed and Japanese IDs tested so far were often unmapped; explicit per-ID
+`unmapped_tcgplayer_id` responses are recorded and rechecked after 30 days, not
+treated as zero sales or allowed to block unrelated products. Other HTTP errors
+stop without retries and preserve prior rows/checkpoints. An empty successful
+page remains unknown coverage. The source archive, listing counts and Jsonify
+sample remain separate and must not be added to overlapping TCGplayer totals.
+
 **TCGplayer native daily history** supplies quantities, transaction counts and
 low/high actual sale prices per SKU/day. The job requests monthly one-day
 buckets through ordinary storefront access. The catalog-wide queue remains
