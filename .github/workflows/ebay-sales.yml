@@ -24,6 +24,15 @@ on:
         description: Japanese set identity search pages (0-100, within the same unit/request ceilings)
         default: '5'
         required: true
+      focus:
+        description: Automatic daily rotation, or choose the balanced acquisition priority
+        type: choice
+        options:
+          - auto
+          - discovery
+          - backfill
+          - refresh
+        default: auto
 
 permissions:
   contents: write
@@ -50,6 +59,7 @@ jobs:
           EBAY_SALES_MAX_UNITS: ${{ inputs.max_units || '50' }}
           EBAY_SALES_MODE: ${{ inputs.mode || 'balanced' }}
           EBAY_SALES_IDENTITY_REQUESTS: ${{ inputs.identity_requests || '5' }}
+          EBAY_SALES_FOCUS: ${{ inputs.focus || 'auto' }}
         run: npm run ebay:sales
       - name: Publish retained data and resumable quota checkpoint
         if: ${{ always() && steps.collect.outcome != 'skipped' }}

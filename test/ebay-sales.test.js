@@ -161,7 +161,7 @@ test('monthly allowance is persistent across reruns and new months do not discar
   assert.equal(result.stop_reason, 'project_monthly_quota');
   result = await collectSales(dir, single, { ...options(async params => {
     assert.equal(params.cursor, 'last'); return page();
-  }), now: new Date('2027-01-01T00:00:00Z') });
+  }), now: new Date('2027-01-01T00:00:00Z'), maxRequests: 1, focus: 'backfill' });
   assert.equal(result.monthly_requests, 1); assert.equal(result.observations, 1);
 });
 
@@ -223,6 +223,69 @@ test('refresh priority reads an older completed product before undiscovered cata
     calls++; assert.equal(params.ids, '1'); return page();
   }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, focus: 'refresh' });
   assert.equal(calls, 1);
+});
+
+test('new sales refresh independently of an unchanged historical cursor and stop only after retained overlap', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, { ...options(async () => page([sale()], 'original-history')), maxRequests: 1 });
+  const original = Object.values(readState(dir).batches)[0], progress = readState(dir).progress[1];
+  const prefix = readFileSync(join(dir, 'observations.jsonl.gz'));
+  const next = new Date('2026-12-15T14:00:00Z');
+  let result = await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.cursor, null);
+    return page([sale('456', { sold_at: '2026-12-15T00:00:00' }), sale()], 'head-catchup');
+  }), now: next, maxRequests: 1, focus: 'refresh' });
+  assert.equal(result.observations, 2);
+  assert.equal(result.pending_refresh_cursors, 1);
+  assert.equal(result.products_head_queried_today, 1);
+  assert.deepEqual(readState(dir).batches[original.id], original);
+  assert.deepEqual(readState(dir).progress[1], progress);
+  result = await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.cursor, 'head-catchup'); return page([sale()], 'older-already-backed-up');
+  }), now: next, maxRequests: 1, focus: 'refresh' });
+  assert.equal(result.observations, 2);
+  assert.equal(result.pending_refresh_cursors, 0);
+  assert.deepEqual(Object.values(readState(dir).batches), [original]);
+  assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')).subarray(0, prefix.length), prefix);
+});
+
+test('mixed-card refreshes do not stop at an old page before another card reaches its retained history', async t => {
+  const dir = fixture(t), catalog = products.slice(0, 2);
+  const a = sale(), b = sale('234', { tcg_card_id: 'base1-99' });
+  const config = { now, batchSize: 2, maxRequests: 1, wait: async () => {} };
+  await collectSales(dir, catalog, { ...config, read: async () => page([a, b], 'history') });
+  const original = Object.values(readState(dir).batches)[0];
+  const refresh = { ...config, now: new Date('2026-12-15T14:00:00Z'), focus: 'refresh' };
+  await collectSales(dir, catalog, { ...refresh, read: async params => {
+    assert.equal(params.cursor, null);
+    return page([a, sale('345', { tcg_card_id: 'base1-99' })], 'head-1');
+  } });
+  let result = await collectSales(dir, catalog, { ...refresh, read: async params => {
+    assert.equal(params.cursor, 'head-1'); return page([a], 'head-2');
+  } });
+  assert.equal(result.pending_refresh_cursors, 1);
+  result = await collectSales(dir, catalog, { ...refresh, read: async params => {
+    assert.equal(params.cursor, 'head-2'); return page([b], 'unneeded-head-tail');
+  } });
+  assert.equal(result.pending_refresh_cursors, 0);
+  assert.equal(result.observations, 3);
+  assert.deepEqual(Object.values(readState(dir).batches), [original]);
+});
+
+test('refresh failures preserve historical progress and do not spawn another head request during cooldown', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, { ...options(async () => page([sale()], 'history')), maxRequests: 1 });
+  const original = Object.values(readState(dir).batches)[0], progress = readState(dir).progress[1];
+  const config = { now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, focus: 'refresh' };
+  await assert.rejects(collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.cursor, null); return { status: 503 };
+  }), ...config }));
+  assert.deepEqual(readState(dir).batches[original.id], original);
+  assert.deepEqual(readState(dir).progress[1], progress);
+  await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.cursor, 'history'); return page([sale()], 'history-next');
+  }), ...config });
+  assert.equal(Object.values(readState(dir).batches).filter(batch => batch.refresh).length, 1);
 });
 
 test('all-unmapped batches cost their reported minimum without claiming the products do not exist', async t => {

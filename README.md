@@ -123,6 +123,12 @@ provider-reported price or activity hints are queried first; those hints are not
 asserted as eBay sale counts. Daily balanced runs rotate discovery, backfill and
 refresh priority. Backfill reserves room for existing cursor scopes before
 identity searches, so metadata cannot permanently strand a 50-ID history batch.
+Head refreshes also run while those historical cursors remain active. Their
+separate checkpoints retain newly returned rows and continue until each returning
+card reaches a fully retained page or the provider ends the scope; the original
+history cursor is never replaced. The inventory includes `last_head_query_at`,
+which records a request rather than certifying current or complete source data.
+Manual workflow runs can select `focus=refresh` to test current reads directly.
 
 The job batches up to 50 catalog IDs per request, with up to 50 rows per resolved
 card. It defaults to 50 API units and at most 50 requests daily, persisting exact

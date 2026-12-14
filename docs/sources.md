@@ -82,6 +82,13 @@ untraded new releases first. Provider price/activity fields only prioritize
 acquisition; they do not prove an eBay sale. Balanced daily runs rotate
 discovery/backfill/refresh priority, reserving an eligible history scope's full
 unit and request allowance before metadata on backfill-priority days.
+Active history cursors no longer exclude their products from head refresh.
+Refresh reads have separate cursors and preserve the original history scopes.
+For mixed-card results, refresh continues until every card returning new facts
+reaches a page containing only retained facts, or the provider exhausts the scope;
+one already-known card cannot prematurely stop another card's catchup. Deferred
+refresh scopes are not cloned during cooldown. `last_head_query_at` and
+`products_head_queried_today` expose request coverage, not certified sale freshness.
 Recovered aliases receive acquisition priority even if an older numeric scope
 is still paginating; the older cursor and exact input list remain unchanged.
 This is identity recovery for coded Japanese singles, not a substitute sales

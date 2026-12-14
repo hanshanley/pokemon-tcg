@@ -134,13 +134,17 @@ export function salesReports(directory, products, state, observations) {
   const inventory = products.map(product => ({ ...product,
     query_status: state.progress[product.product_id]?.status ?? 'not_checked',
     preferred_query_input: state.query_ids?.[product.product_id]?.id ?? String(product.product_id),
-    last_query_at: state.progress[product.product_id]?.checked_at ?? null }));
+    last_query_at: state.progress[product.product_id]?.checked_at ?? null,
+    last_head_query_at: state.head_checks?.[`${product.product_id}:${state.query_ids?.[product.product_id]?.id ?? product.product_id}`] ?? null }));
   const coverage = { provider: 'SilphCo Analytics', source: endpoint, generated_at: state.updated_at,
     catalog_products: products.length, catalog_source_build: products[0]?.source_build,
     products_queried: products.filter(product => state.progress[product.product_id]).length,
     products_without_returned_rows: checked.filter(p => p.status === 'no_rows_or_unsupported').length,
     products_with_unmapped_query_ids: checked.filter(p => p.status === 'unmapped_query_id').length,
     pending_cursors: Object.values(state.batches).filter(batch => batch.cursor).length,
+    pending_refresh_cursors: Object.values(state.batches).filter(batch => batch.refresh && batch.cursor).length,
+    products_head_queried_today: inventory.filter(product =>
+      product.last_head_query_at?.slice(0, 10) === state.updated_at.slice(0, 10)).length,
     pending_batches: Object.keys(state.batches).length,
     failed_batches: Object.values(state.batches).filter(batch => batch.retry_after).length,
     source_errors_in_last_run: state.source_errors_in_last_run ?? 0,
@@ -163,6 +167,7 @@ export function salesReports(directory, products, state, observations) {
       'Product matches use provider listing titles, not independently verified listing identities; query-target IDs are not asserted as matches.',
       'Counts are distinct listing/date pairs, not transactions or units. Prices are provider-reported USD amounts, not independently verified paid totals.',
       'Captured and generated timestamps do not certify new sales or source completeness. No revenue totals are computed.',
+      'Head queries run separately from older history cursors. Head-query timestamps measure requests, not resolved products or current source coverage.',
       'This archive is separate from Jsonify and TCGplayer; overlapping records must not be added together.'],
     attribution: 'Data: SilphCo Analytics, https://silphcoanalytics.xyz/terms',
     downloads: ['observations.csv.gz', 'listings.csv.gz', 'daily.csv', 'catalog-coverage.csv.gz', 'observations.jsonl.gz',
@@ -172,7 +177,7 @@ export function salesReports(directory, products, state, observations) {
   writeFileSync(join(directory, 'daily.csv'), csv([...days].map(([sold_date, distinct_listing_dates]) =>
     ({ sold_date, distinct_listing_dates })), ['sold_date', 'distinct_listing_dates']));
   writeFileSync(join(directory, 'catalog-coverage.csv.gz'), gzipSync(csv(inventory,
-    [...Object.keys(products[0]), 'query_status', 'preferred_query_input', 'last_query_at'])));
+    [...Object.keys(products[0]), 'query_status', 'preferred_query_input', 'last_query_at', 'last_head_query_at'])));
   writeFileSync(join(directory, 'query-identities.csv.gz'), gzipSync(csv(
     Object.entries(state.query_ids ?? {}).map(([product_id, identity]) => ({ product_id, ...identity })),
     ['product_id', 'id', 'source_set', 'verified_at', 'basis', 'has_reported_market_data'])));
@@ -235,6 +240,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       .filter(([key]) => !['captured_at', 'source_generated_at'].includes(key))
       .sort(([a], [b]) => a.localeCompare(b))))).digest('hex');
   const seen = new Set(observations.map(hash));
+  state.head_checks ??= {};
   if (!existsSync(archivePath)) writeFileSync(archivePath, gzipSync(''));
   const started = Date.now(), deadline = started + 24 * 60000;
   const beforeIdentityUnits = state.monthly_units, beforeIdentityRequests = state.monthly_requests;
@@ -260,18 +266,23 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   const pending = allBatches.filter(batch => !batch.retry_after || Date.parse(batch.retry_after) <= now.getTime());
   const activeInputs = new Set(allBatches.flatMap(batch => batch.product_ids.map((id, i) =>
     `${id}:${batch.query_ids?.[i] ?? id}`)));
+  const refreshingInputs = new Set(allBatches.filter(batch => batch.refresh).flatMap(batch =>
+    batch.product_ids.map((id, i) => `${id}:${batch.query_ids?.[i] ?? id}`)));
+  const deferredInputs = new Set(allBatches.filter(batch => batch.retry_after && Date.parse(batch.retry_after) > now.getTime())
+    .flatMap(batch => batch.product_ids.map((id, i) => `${id}:${batch.query_ids?.[i] ?? id}`)));
+  const queryKey = product => `${product.product_id}:${state.query_ids?.[product.product_id]?.id ?? product.product_id}`;
   const recordProgress = (batch, i, update, replace = false) => {
     const id = batch.product_ids[i], query = batch.query_ids[i], preferred = state.query_ids?.[id]?.id;
     if (preferred && preferred !== query && state.progress[id]?.query_id === preferred) return;
     state.progress[id] = { ...(replace ? {} : state.progress[id]), query_id: query, ...update };
   };
-  const makeBatches = rows => {
+  const makeBatches = (rows, refresh = false) => {
     const batches = [];
     for (let i = 0; i < rows.length; i += batchSize) {
       const members = rows.slice(i, i + batchSize);
       batches.push({ product_ids: members.map(p => p.product_id),
         query_ids: members.map(p => state.query_ids?.[p.product_id]?.id ?? String(p.product_id)),
-        cursor: null, rows: 0, seen: [] });
+        cursor: null, rows: 0, seen: [], ...(refresh ? { refresh: true } : {}) });
     }
     return batches;
   };
@@ -290,12 +301,15 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   const freshTargets = new Set(fresh.flatMap(batch => batch.product_ids));
   const refresh = makeBatches(products.filter(p => state.progress[p.product_id] &&
     !freshTargets.has(p.product_id) &&
-    !activeInputs.has(`${p.product_id}:${state.query_ids?.[p.product_id]?.id ?? p.product_id}`) &&
+    !refreshingInputs.has(queryKey(p)) && !deferredInputs.has(queryKey(p)) &&
     (state.progress[p.product_id].status !== 'unmapped_query_id' ||
       now.getTime() - Date.parse(state.progress[p.product_id].checked_at) >= 30 * 86400000) &&
-    state.progress[p.product_id].checked_at.slice(0, 10) < now.toISOString().slice(0, 10))
-    .sort((a, b) => state.progress[a.product_id].checked_at.localeCompare(state.progress[b.product_id].checked_at)));
+    (state.head_checks[queryKey(p)] ?? '').slice(0, 10) < now.toISOString().slice(0, 10))
+    .sort((a, b) => (state.head_checks[queryKey(a)] ?? '').localeCompare(state.head_checks[queryKey(b)] ?? '') ||
+      Number(Boolean(state.query_ids?.[b.product_id]?.has_reported_market_data)) -
+      Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data))), true);
   if (focus === 'backfill') pending.sort((a, b) => b.product_ids.length - a.product_ids.length);
+  if (focus === 'refresh') pending.sort((a, b) => Number(Boolean(b.refresh)) - Number(Boolean(a.refresh)));
   const lists = mode === 'discover' ? [pending.filter(batch => !batch.cursor), fresh] :
     focus === 'backfill' ? [pending, refresh, fresh] : focus === 'refresh' ? [refresh, fresh, pending] : [fresh, pending, refresh];
   const queue = [];
@@ -316,14 +330,14 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       if (!batch.id) {
         if (batch.product_ids.length > allowance) queue.unshift({
           product_ids: batch.product_ids.splice(allowance), query_ids: batch.query_ids?.splice(allowance),
-          cursor: null, rows: 0, seen: [] });
+          cursor: null, rows: 0, seen: [], ...(batch.refresh ? { refresh: true } : {}) });
         batch.id = `batch-${state.next_batch++}`;
       }
       batch.query_ids ??= batch.product_ids.map(String);
       const reserved = batch.product_ids.length;
       requests++; state.monthly_requests++; units += reserved; state.monthly_units += reserved;
       state.batches[batch.id] = batch;
-      for (const [i, id] of batch.product_ids.entries()) recordProgress(batch, i, {
+      if (!batch.refresh) for (const [i, id] of batch.product_ids.entries()) recordProgress(batch, i, {
         batch_id: batch.id, status: 'query_pending', checked_at: state.progress[id]?.checked_at ?? now.toISOString() });
       state.updated_at = now.toISOString(); saveJson(statePath, state);
       const response = await read({ ids: batch.query_ids.join(','), source: 'ebay', limit: '50', cursor: batch.cursor });
@@ -340,17 +354,18 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           const children = [0, middle].map((start, i) => ({
             id: `batch-${state.next_batch++}`, product_ids: batch.product_ids.slice(start, i ? undefined : middle),
             query_ids: batch.query_ids.slice(start, i ? undefined : middle), cursor: null, rows: 0, seen: [],
+            ...(batch.refresh ? { refresh: true } : {}),
           }));
           delete state.batches[batch.id];
           for (const child of children) {
             state.batches[child.id] = child;
-            for (let i = 0; i < child.product_ids.length; i++) recordProgress(child, i, { batch_id: child.id });
+            if (!child.refresh) for (let i = 0; i < child.product_ids.length; i++) recordProgress(child, i, { batch_id: child.id });
           }
           queue.splice(Math.min(1, queue.length), 0, ...children);
         } else {
           batch.error_status = response.status;
           batch.retry_after = new Date(now.getTime() + 6 * 3600000).toISOString();
-          for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, { status: 'source_error_retry_pending' });
+          if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, { status: 'source_error_retry_pending' });
         }
         saveJson(statePath, state);
         if (consecutiveErrors >= 3) throw new Error('Three consecutive sales scopes failed upstream; pending work was retained.');
@@ -366,15 +381,28 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           batch.product_ids.includes(row.tcgplayer_id) && row.input === String(row.tcgplayer_id));
       const captured = new Date(now.getTime() + Date.now() - started);
       if (unmapped) {
-        for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, {
+        if (batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) {
+          state.head_checks[`${batch.product_ids[i]}:${batch.query_ids[i]}`] = captured.toISOString();
+        }
+        if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, {
           cursor: null, rows: 0, checked_at: captured.toISOString(), status: 'unmapped_query_id' }, true);
         delete state.batches[batch.id];
       } else {
         if (response.status !== 200) throw new Error(`Public sales batch ${batch.id} returned HTTP ${response.status}; collection stopped without retries.`);
-        const rows = normalizeSales(response.payload, captured, 50 * reserved), cursor = response.payload.data.next_cursor;
+        const rows = normalizeSales(response.payload, captured, 50 * reserved);
+        let cursor = response.payload.data.next_cursor;
         successfulPages++;
         delete batch.retry_after; delete batch.error_status;
         if (cursor && (cursor === batch.cursor || batch.seen.includes(cursor))) throw new Error('Repeated public sales cursor.');
+        const known = rows.map(row => seen.has(hash(row)));
+        if (batch.refresh) {
+          const awaiting = new Set(batch.overlap_pending ?? []), byCard = new Map();
+          for (const [i, row] of rows.entries()) byCard.set(row.source_card_id,
+            (byCard.get(row.source_card_id) ?? true) && known[i]);
+          for (const [id, allKnown] of byCard) { if (allKnown) awaiting.delete(id); else awaiting.add(id); }
+          batch.overlap_pending = [...awaiting];
+          if (rows.length && !awaiting.size) cursor = null;
+        }
         const added = rows.filter(row => {
           const key = hash(row); if (seen.has(key)) return false; seen.add(key); return true;
         });
@@ -382,8 +410,11 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           appendFileSync(archivePath, gzipSync(`${added.map(row => JSON.stringify(row)).join('\n')}\n`));
           observations.push(...added);
         }
+        if (!batch.cursor) for (let i = 0; i < batch.product_ids.length; i++) {
+          state.head_checks[`${batch.product_ids[i]}:${batch.query_ids[i]}`] = captured.toISOString();
+        }
         batch.rows += rows.length; batch.cursor = cursor;
-        for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, {
+        if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, {
           batch_id: cursor ? batch.id : null, checked_at: captured.toISOString(),
           ...(reserved === 1 ? { cursor, rows: batch.rows } : {}),
           status: cursor ? 'paginating' : reserved > 1 ? 'batch_scope_read_not_product_verified' :
@@ -423,7 +454,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
         maxUnits: Number(process.env.EBAY_SALES_MAX_UNITS ?? 50),
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
-        focus: ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],
+        focus: process.env.EBAY_SALES_FOCUS && process.env.EBAY_SALES_FOCUS !== 'auto' ? process.env.EBAY_SALES_FOCUS :
+          ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],
         mode: process.env.EBAY_SALES_MODE ?? 'balanced' }), null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
