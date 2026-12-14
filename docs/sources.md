@@ -63,8 +63,11 @@ no alternate-ID matches were invented. Subsequent lexical search verified the
 Japanese sales ID `SV4K-1`, distinct from the rejected catalog-image ID
 `sv4k_ja-1`; that canonical ID returned actual eBay sales for Ancient Roar Pansage.
 The collector now discovers Japanese query identities by native set name through
-`GET /search?q=<set-name>&language=ja&limit=50&offset=<offset>`, following the
-documented offset pagination. Set-filtered and empty-query alternatives failed
+`GET /search?q=<set-name>&game=pokemon&language=ja&limit=50`, following offset
+pagination for `search.v1` and opaque returned cursors for `traded-search.v1`.
+Live pages switched contracts during a single set search; each form is checked
+against its requested scope and repeated cursors are rejected.
+Set-filtered and empty-query alternatives failed
 live checks; the set-name query returned the full first page successfully.
 Aliases are published only after that set's search pages finish, and require
 matching language, set code, set name and a unique native collector number.

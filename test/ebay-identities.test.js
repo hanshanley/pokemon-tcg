@@ -110,3 +110,28 @@ test('newly recovered aliases are not also queued as redundant daily refreshes',
   });
   assert.equal(calls, 1);
 });
+
+test('identity discovery switches from offset pages to the provider cursor contract without dropping rows', async t => {
+  const dir = fixture(t);
+  let pages = 0;
+  const result = await collectSales(dir, products, { ...options, identityRequests: 3,
+    readIdentities: async params => {
+      pages++; assert.equal(params.game, 'pokemon');
+      if (pages === 1) return search(params, identities.slice(0, 1), true);
+      if (pages === 2) assert.equal(params.offset, '50');
+      else { assert.equal(params.cursor, 'opaque-search-cursor'); assert.equal(params.offset, undefined); }
+      return { status: 200, quotaCost: 1, payload: { contract: 'traded-search.v1', ok: true,
+        request: { ...params, limit: 50, offset: Number(params.offset ?? 0) }, data: {
+          results: pages === 2 ? identities.slice(1) : [],
+          paging: { limit: 50, has_more: pages === 2, next_cursor: pages === 2 ? 'opaque-search-cursor' : null },
+        } } };
+    },
+    read: async params => { assert.equal(params.ids, 'SV4K-1,SV4K-2'); return sales(); },
+  });
+  assert.equal(pages, 3);
+  assert.equal(result.verified_query_aliases, 2);
+  assert.equal(result.monthly_reserved_units, 5);
+  const retained = gunzipSync(readFileSync(join(dir, 'identity-observations.jsonl.gz'))).toString().trim().split('\n').map(JSON.parse);
+  assert.equal(retained.reduce((sum, page) => sum + page.rows.length, 0), 2);
+  assert.equal(retained[2].query.cursor, 'opaque-search-cursor');
+});

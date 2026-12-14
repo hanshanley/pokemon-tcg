@@ -33,6 +33,12 @@ export async function discoverQueryIdentities(directory, products, state, { maxR
   state.query_ids ??= {};
   state.identity_discovery ??= { groups: {} };
   const scan = state.identity_discovery, archive = join(directory, 'identity-observations.jsonl.gz');
+  if (scan.pagination_version !== 2) {
+    if (scan.last_error?.message === 'Invalid or changed Japanese identity search response.') {
+      for (const progress of Object.values(scan.groups)) if (!progress.complete) delete progress.retry_after;
+    }
+    scan.pagination_version = 2;
+  }
   if (!existsSync(archive)) {
     if (Object.keys(scan.groups).length) throw new Error('Missing saved identity observations; refusing to discard provenance.');
     writeFileSync(archive, gzipSync(''));
@@ -47,7 +53,8 @@ export async function discoverQueryIdentities(directory, products, state, { maxR
       scan.groups[group.id] = progress; active = progress;
       do {
         if (requests >= maxRequests || units >= maxUnits || state.monthly_units >= 1800) return;
-        const query = { q: group.name, language: 'ja', limit: '50', offset: String(progress.offset) };
+        const query = { q: group.name, game: 'pokemon', language: 'ja', limit: '50',
+          ...(progress.cursor ? { cursor: progress.cursor } : { offset: String(progress.offset) }) };
         requests++; units++; state.monthly_requests++; state.monthly_units++;
         checkpoint();
         const response = await read(query);
@@ -60,15 +67,26 @@ export async function discoverQueryIdentities(directory, products, state, { maxR
           const error = new Error(`Japanese identity discovery returned HTTP ${response.status}.`);
           error.status = response.status; throw error;
         }
-        const payload = response.payload, rows = payload?.data?.results, paging = payload?.data?.pagination;
-        if (payload?.contract !== 'search.v1' || payload.request?.language !== 'ja' ||
+        const payload = response.payload, rows = payload?.data?.results;
+        const legacy = payload?.contract === 'search.v1';
+        const paging = legacy ? payload?.data?.pagination : payload?.data?.paging;
+        if ((!legacy && (payload?.contract !== 'traded-search.v1' || payload.ok !== true)) ||
+            payload.request?.game !== 'pokemon' || payload.request?.language !== 'ja' ||
             payload.request?.q !== group.name || !Array.isArray(rows) || rows.length > 50 ||
-            paging?.offset !== progress.offset || paging?.limit !== 50 ||
-            typeof paging?.has_more !== 'boolean' || paging.next_cursor != null || payload.warnings?.length ||
+            Number(payload.request?.limit) !== 50 || paging?.limit !== 50 ||
+            (progress.cursor ? payload.request?.cursor !== progress.cursor :
+              Number(payload.request?.offset) !== progress.offset) ||
+            legacy && (progress.cursor || paging.offset !== progress.offset) ||
+            typeof paging?.has_more !== 'boolean' || paging.has_more && !rows.length ||
+            paging.next_cursor != null && (typeof paging.next_cursor !== 'string' || !paging.next_cursor) ||
+            !legacy && paging.has_more !== Boolean(paging.next_cursor) || payload.warnings?.length ||
             rows.some(row => typeof row.tcg_card_id !== 'string' || !/^[a-z0-9_.:-]+$/i.test(row.tcg_card_id) ||
               row.language !== 'ja' || typeof row.set_id !== 'string' || typeof row.set_name !== 'string' ||
               !['string', 'number'].includes(typeof row.card_number))) {
           throw new Error('Invalid or changed Japanese identity search response.');
+        }
+        if (paging.next_cursor && (paging.next_cursor === progress.cursor || progress.seen?.includes(paging.next_cursor))) {
+          throw new Error('Repeated Japanese identity search cursor.');
         }
         const captured = new Date(now.getTime() + Date.now() - started).toISOString();
         appendFileSync(archive, gzipSync(`${JSON.stringify({ query, captured_at: captured,
@@ -81,6 +99,8 @@ export async function discoverQueryIdentities(directory, products, state, { maxR
           progress.candidates[id] = [...new Set([...(progress.candidates[id] ?? []), row.tcg_card_id])];
         }
         progress.offset += 50; progress.pages++; progress.checked_at = captured;
+        progress.cursor = paging.next_cursor ?? null;
+        if (progress.cursor) (progress.seen ??= []).push(progress.cursor);
         progress.complete = !paging.has_more;
         delete progress.retry_after; delete scan.last_error;
         if (progress.complete) {
