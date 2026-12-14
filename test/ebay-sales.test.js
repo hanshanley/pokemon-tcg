@@ -201,6 +201,30 @@ test('batches retain more than 50 rows and reconcile observed charges instead of
   assert.equal(readState(dir).progress[1000].status, 'batch_scope_read_not_product_verified');
 });
 
+test('backfill reserves the full daily budget for a saved scope instead of starving behind metadata and new products', async t => {
+  const dir = fixture(t), catalog = Array.from({ length: 50 }, (_, i) => ({ ...products[0], product_id: i + 1000 }));
+  await collectSales(dir, catalog, { ...options(async () => page([sale()], 'saved-scope')), batchSize: 50, maxRequests: 1 });
+  let calls = 0;
+  await collectSales(dir, [...catalog, { ...products[2], set_name: 'SV4K: Ancient Roar' }], {
+    ...options(async params => {
+      calls++; assert.equal(params.cursor, 'saved-scope'); assert.equal(params.ids.split(',').length, 50); return page();
+    }), batchSize: 50, maxUnits: 50, maxRequests: 10, focus: 'backfill', identityRequests: 5,
+    readIdentities: async () => { throw Error('metadata must yield to the existing scope'); },
+  });
+  assert.equal(calls, 1);
+  assert.equal(Object.keys(readState(dir).batches).length, 0);
+});
+
+test('refresh priority reads an older completed product before undiscovered catalog additions', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products.slice(0, 1), options(async () => page([sale()])));
+  let calls = 0;
+  await collectSales(dir, products, { ...options(async params => {
+    calls++; assert.equal(params.ids, '1'); return page();
+  }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, focus: 'refresh' });
+  assert.equal(calls, 1);
+});
+
 test('all-unmapped batches cost their reported minimum without claiming the products do not exist', async t => {
   const dir = fixture(t);
   const result = await collectSales(dir, products, { ...options(async params => ({

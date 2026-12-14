@@ -118,6 +118,11 @@ numeric-ID cursors without rewriting their scopes. Identity discovery errors are
 reported separately and do not block working sale reads, except access denials
 and rate limits. This currently addresses coded Japanese singles, not sealed
 identity matching.
+Set discovery alternates newer and older catalog groups, and aliases with
+provider-reported price or activity hints are queried first; those hints are not
+asserted as eBay sale counts. Daily balanced runs rotate discovery, backfill and
+refresh priority. Backfill reserves room for existing cursor scopes before
+identity searches, so metadata cannot permanently strand a 50-ID history batch.
 
 The job batches up to 50 catalog IDs per request, with up to 50 rows per resolved
 card. It defaults to 50 API units and at most 50 requests daily, persisting exact

@@ -111,7 +111,7 @@ test('newly recovered aliases are not also queued as redundant daily refreshes',
   assert.equal(calls, 1);
 });
 
-test('identity discovery switches from offset pages to the provider cursor contract without dropping rows', async t => {
+test('mixed identity contracts retain offset scope when the public wrapper ignores advertised cursors', async t => {
   const dir = fixture(t);
   let pages = 0;
   const result = await collectSales(dir, products, { ...options, identityRequests: 3,
@@ -119,7 +119,7 @@ test('identity discovery switches from offset pages to the provider cursor contr
       pages++; assert.equal(params.game, 'pokemon');
       if (pages === 1) return search(params, identities.slice(0, 1), true);
       if (pages === 2) assert.equal(params.offset, '50');
-      else { assert.equal(params.cursor, 'opaque-search-cursor'); assert.equal(params.offset, undefined); }
+      else { assert.equal(params.offset, '100'); assert.equal(params.cursor, undefined); return search(params, [], false); }
       return { status: 200, quotaCost: 1, payload: { contract: 'traded-search.v1', ok: true,
         request: { ...params, limit: 50, offset: Number(params.offset ?? 0) }, data: {
           results: pages === 2 ? identities.slice(1) : [],
@@ -133,5 +133,51 @@ test('identity discovery switches from offset pages to the provider cursor contr
   assert.equal(result.monthly_reserved_units, 5);
   const retained = gunzipSync(readFileSync(join(dir, 'identity-observations.jsonl.gz'))).toString().trim().split('\n').map(JSON.parse);
   assert.equal(retained.reduce((sum, page) => sum + page.rows.length, 0), 2);
-  assert.equal(retained[2].query.cursor, 'opaque-search-cursor');
+  assert.equal(retained[2].query.offset, '100');
+});
+
+test('ignored offsets retain rejected metadata without publishing incomplete identities', async t => {
+  const dir = fixture(t);
+  let pages = 0;
+  const result = await collectSales(dir, products, { ...options, identityRequests: 2,
+    readIdentities: async params => ++pages === 1 ? search(params, identities.slice(0, 1), true) :
+      search({ ...params, offset: '0' }, identities.slice(1)),
+    read: async params => { assert.equal(params.ids, '11,12'); return sales([]); },
+  });
+  assert.equal(result.verified_query_aliases, 0);
+  assert.match(result.identity_discovery_error.message, /Invalid or changed/);
+  const retained = gunzipSync(readFileSync(join(dir, 'identity-observations.jsonl.gz'))).toString().trim().split('\n').map(JSON.parse);
+  assert.equal(retained[1].query.offset, '50');
+  assert.equal(retained[1].response.request.offset, '0');
+  assert.equal(retained[1].rows[0].tcg_card_id, 'SV4K-2');
+});
+
+test('set traversal alternates old/new groups and prioritizes activity hints without inventing sales', async t => {
+  const dir = fixture(t), catalog = [
+    products[0], { ...products[0], product_id: 21, group_id: 8, set_name: 'MID: Middle Set' },
+    { ...products[1], product_id: 31, group_id: 9, set_name: 'NEW: New Set' },
+  ];
+  const queries = [];
+  const result = await collectSales(dir, catalog, { ...options, identityRequests: 2,
+    readIdentities: async params => {
+      queries.push(params.q);
+      return search(params, params.q === 'New Set' ? [{ ...identities[1], tcg_card_id: 'NEW-2', set_id: 'new', set_name: 'New Set' }] :
+        [{ ...identities[0], price: 2 }]);
+    },
+    read: async params => { assert.equal(params.ids, 'SV4K-1,NEW-2,21'); return sales([]); },
+  });
+  assert.deepEqual(queries, ['New Set', 'Ancient Roar']);
+  assert.equal(result.verified_query_aliases, 2);
+  assert.equal(result.observations, 0);
+});
+
+test('lost identity provenance stops acquisition rather than silently reusing unbacked aliases', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products, { ...options, identityRequests: 1,
+    readIdentities: async params => search(params), read: async () => sales(),
+  });
+  rmSync(join(dir, 'identity-observations.jsonl.gz'));
+  await assert.rejects(collectSales(dir, products, { ...options, identityRequests: 1,
+    read: async () => { throw Error('sales must not run after provenance loss'); },
+  }), /Missing saved identity observations/);
 });

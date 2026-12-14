@@ -64,9 +64,12 @@ Japanese sales ID `SV4K-1`, distinct from the rejected catalog-image ID
 `sv4k_ja-1`; that canonical ID returned actual eBay sales for Ancient Roar Pansage.
 The collector now discovers Japanese query identities by native set name through
 `GET /search?q=<set-name>&game=pokemon&language=ja&limit=50`, following offset
-pagination for `search.v1` and opaque returned cursors for `traded-search.v1`.
-Live pages switched contracts during a single set search; each form is checked
-against its requested scope and repeated cursors are rejected.
+pagination for both `search.v1` and `traded-search.v1`. Live pages switched
+contracts during one set search. Although the latter advertises opaque cursors,
+the public wrapper ignored them and returned offset zero. The collector therefore
+checks the echoed offset on every page and rejects repeated result pages instead
+of following those cursors. Rejected response bodies are retained for diagnosis;
+they do not advance the checkpoint or establish aliases.
 Set-filtered and empty-query alternatives failed
 live checks; the set-name query returned the full first page successfully.
 Aliases are published only after that set's search pages finish, and require
@@ -74,6 +77,11 @@ matching language, set code, set name and a unique native collector number.
 Ambiguous native numbers or multiple provider identities are not guessed.
 All returned search rows are archived separately, including unmatched metadata.
 Five identity pages per normal run share the existing request/unit limits.
+Set traversal alternates newer/older native group IDs rather than exhausting
+untraded new releases first. Provider price/activity fields only prioritize
+acquisition; they do not prove an eBay sale. Balanced daily runs rotate
+discovery/backfill/refresh priority, reserving an eligible history scope's full
+unit and request allowance before metadata on backfill-priority days.
 Recovered aliases receive acquisition priority even if an older numeric scope
 is still paginating; the older cursor and exact input list remain unchanged.
 This is identity recovery for coded Japanese singles, not a substitute sales

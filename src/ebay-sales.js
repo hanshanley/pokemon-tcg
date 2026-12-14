@@ -175,18 +175,19 @@ export function salesReports(directory, products, state, observations) {
     [...Object.keys(products[0]), 'query_status', 'preferred_query_input', 'last_query_at'])));
   writeFileSync(join(directory, 'query-identities.csv.gz'), gzipSync(csv(
     Object.entries(state.query_ids ?? {}).map(([product_id, identity]) => ({ product_id, ...identity })),
-    ['product_id', 'id', 'source_set', 'verified_at', 'basis'])));
+    ['product_id', 'id', 'source_set', 'verified_at', 'basis', 'has_reported_market_data'])));
   saveJson(join(directory, 'coverage.json'), coverage);
   return coverage;
 }
 
 export async function collectSales(directory, products, { maxRequests = 50, maxUnits = 50, batchSize = 50,
-  identityRequests = 0, readIdentities, mode = 'balanced', now = new Date(), read = requestSales,
+  identityRequests = 0, readIdentities, mode = 'balanced', focus = 'discovery', now = new Date(), read = requestSales,
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   if (!Number.isSafeInteger(maxRequests) || maxRequests < 1 || maxRequests > 500 ||
       !Number.isSafeInteger(maxUnits) || maxUnits < 1 || maxUnits > monthlyBudget ||
       !Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 50 ||
       !Number.isSafeInteger(identityRequests) || identityRequests < 0 || identityRequests > 100 ||
+      !['discovery', 'backfill', 'refresh'].includes(focus) ||
       !['balanced', 'discover'].includes(mode) || !products.length) {
     throw new Error('Expected a catalog, 1-500 requests, 1-1800 units, 1-50 IDs per batch and balanced/discover mode.');
   }
@@ -233,15 +234,21 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   if (!existsSync(archivePath)) writeFileSync(archivePath, gzipSync(''));
   const started = Date.now(), deadline = started + 24 * 60000;
   const beforeIdentityUnits = state.monthly_units, beforeIdentityRequests = state.monthly_requests;
+  const available = Math.min(maxUnits, monthlyBudget - state.monthly_units);
+  const backfillReservation = mode === 'balanced' && focus === 'backfill' ? Math.max(0,
+    ...Object.values(state.batches).filter(batch =>
+      (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) && batch.product_ids.length <= available)
+      .map(batch => batch.product_ids.length)) : 0;
   let identityFailure;
   if (identityRequests && state.monthly_units < monthlyBudget) {
     try {
       await discoverQueryIdentities(directory, products, state, {
-        maxRequests: Math.min(identityRequests, maxRequests), maxUnits: maxUnits,
-        now, read: readIdentities, wait, checkpoint: () => saveJson(statePath, state),
+        maxRequests: Math.min(identityRequests, maxRequests - Number(backfillReservation > 0)),
+        maxUnits: maxUnits - backfillReservation,
+        now, read: readIdentities, wait, deadline, checkpoint: () => saveJson(statePath, state),
       });
     } catch (error) {
-      if ([401, 403, 429].includes(error.status)) identityFailure = error;
+      if (error.fatal || [401, 403, 429].includes(error.status)) identityFailure = error;
       else console.warn(error.message);
     }
   }
@@ -273,6 +280,8 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     }
   }
   const fresh = makeBatches(catalogQueue(products, discoveryProgress).sort((a, b) =>
+    Number(Boolean(state.query_ids?.[b.product_id]?.has_reported_market_data)) -
+      Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data)) ||
     Number(Boolean(state.query_ids?.[b.product_id])) - Number(Boolean(state.query_ids?.[a.product_id]))));
   const freshTargets = new Set(fresh.flatMap(batch => batch.product_ids));
   const refresh = makeBatches(products.filter(p => state.progress[p.product_id] &&
@@ -282,7 +291,10 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       now.getTime() - Date.parse(state.progress[p.product_id].checked_at) >= 30 * 86400000) &&
     state.progress[p.product_id].checked_at.slice(0, 10) < now.toISOString().slice(0, 10))
     .sort((a, b) => state.progress[a.product_id].checked_at.localeCompare(state.progress[b.product_id].checked_at)));
-  const lists = mode === 'discover' ? [pending.filter(batch => !batch.cursor), fresh] : [fresh, pending, refresh], queue = [];
+  if (focus === 'backfill') pending.sort((a, b) => b.product_ids.length - a.product_ids.length);
+  const lists = mode === 'discover' ? [pending.filter(batch => !batch.cursor), fresh] :
+    focus === 'backfill' ? [pending, refresh, fresh] : focus === 'refresh' ? [refresh, fresh, pending] : [fresh, pending, refresh];
+  const queue = [];
   for (let i = 0; i < Math.max(...lists.map(list => list.length)); i++) {
     for (const list of lists) if (list[i]) queue.push(list[i]);
   }
@@ -407,6 +419,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
         maxUnits: Number(process.env.EBAY_SALES_MAX_UNITS ?? 50),
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
+        focus: ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],
         mode: process.env.EBAY_SALES_MODE ?? 'balanced' }), null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
