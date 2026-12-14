@@ -140,6 +140,8 @@ export function salesReports(directory, products, state, observations) {
     products_with_unmapped_query_ids: checked.filter(p => p.status === 'unmapped_query_id').length,
     pending_cursors: Object.values(state.batches).filter(batch => batch.cursor).length,
     pending_batches: Object.keys(state.batches).length,
+    failed_batches: Object.values(state.batches).filter(batch => batch.retry_after).length,
+    source_errors_in_last_run: state.source_errors_in_last_run ?? 0,
     observations: observations.length, distinct_listing_dates: listings.length,
     unlinked_observations: enriched.filter(row => row.item_id === null).length,
     observed_provider_cards: new Set(enriched.map(row => row.source_card_id)).size,
@@ -217,7 +219,9 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       .sort(([a], [b]) => a.localeCompare(b))))).digest('hex');
   const seen = new Set(observations.map(hash));
   if (!existsSync(archivePath)) writeFileSync(archivePath, gzipSync(''));
-  const pending = Object.values(state.batches), active = new Set(pending.flatMap(batch => batch.product_ids));
+  const allBatches = Object.values(state.batches);
+  const pending = allBatches.filter(batch => !batch.retry_after || Date.parse(batch.retry_after) <= now.getTime());
+  const active = new Set(allBatches.flatMap(batch => batch.product_ids));
   const makeBatches = rows => {
     const batches = [];
     for (let i = 0; i < rows.length; i += batchSize) {
@@ -236,7 +240,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     for (const list of lists) if (list[i]) queue.push(list[i]);
   }
   state.stop_reason = 'request_budget';
-  let requests = 0, units = 0;
+  let requests = 0, units = 0, consecutiveErrors = 0, successfulPages = 0, sourceErrors = 0;
   const started = Date.now(), deadline = started + 24 * 60000;
   try {
     while (queue.length && requests < maxRequests && units < maxUnits && state.monthly_units < monthlyBudget) {
@@ -263,6 +267,30 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         if (response.quotaCost > reserved) throw new Error('Provider billed more identities than the reserved batch scope.');
       }
       if (response.status === 429) { state.stop_reason = 'provider_rate_or_quota_limit'; break; }
+      if ([500, 502, 503, 504].includes(response.status)) {
+        consecutiveErrors++; sourceErrors++;
+        if (!batch.cursor && !batch.rows && reserved > 1) {
+          const middle = Math.ceil(reserved / 2);
+          const children = [batch.product_ids.slice(0, middle), batch.product_ids.slice(middle)].map(product_ids => ({
+            id: `batch-${state.next_batch++}`, product_ids, cursor: null, rows: 0, seen: [],
+          }));
+          delete state.batches[batch.id];
+          for (const child of children) {
+            state.batches[child.id] = child;
+            for (const id of child.product_ids) state.progress[id].batch_id = child.id;
+          }
+          queue.splice(Math.min(1, queue.length), 0, ...children);
+        } else {
+          batch.error_status = response.status;
+          batch.retry_after = new Date(now.getTime() + 6 * 3600000).toISOString();
+          for (const id of batch.product_ids) state.progress[id].status = 'source_error_retry_pending';
+        }
+        saveJson(statePath, state);
+        if (consecutiveErrors >= 3) throw new Error('Three consecutive sales scopes failed upstream; pending work was retained.');
+        if (queue.length && requests < maxRequests) await wait(1000);
+        continue;
+      }
+      consecutiveErrors = 0;
       const invalid = response.payload?.error?.details?.invalid;
       const unmapped = response.status === 400 && response.payload?.contract === 'error.v1' &&
         response.payload.error.code === 'invalid_query' && !batch.cursor && Array.isArray(invalid) &&
@@ -277,6 +305,8 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       } else {
         if (response.status !== 200) throw new Error(`Public sales batch ${batch.id} returned HTTP ${response.status}; collection stopped without retries.`);
         const rows = normalizeSales(response.payload, captured, 50 * reserved), cursor = response.payload.data.next_cursor;
+        successfulPages++;
+        delete batch.retry_after; delete batch.error_status;
         if (cursor && (cursor === batch.cursor || batch.seen.includes(cursor))) throw new Error('Repeated public sales cursor.');
         const added = rows.filter(row => {
           const key = hash(row); if (seen.has(key)) return false; seen.add(key); return true;
@@ -302,12 +332,14 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       }
       if (queue.length && requests < maxRequests) await wait(1000);
     }
+    if (sourceErrors && !successfulPages) throw new Error('No sales page succeeded; failed scopes were retained for later collection.');
     if (state.monthly_units >= monthlyBudget) state.stop_reason = 'project_monthly_quota';
     else if (units >= maxUnits) state.stop_reason = 'run_unit_budget';
     else if (!queue.length) state.stop_reason = mode === 'discover' ? 'discovery_pass_read_backfill_may_remain' : 'catalog_pass_read_not_marketplace_complete';
   } catch (error) {
     state.stop_reason = 'source_error'; throw error;
   } finally {
+    state.source_errors_in_last_run = sourceErrors;
     state.updated_at = new Date(now.getTime() + Date.now() - started).toISOString(); saveJson(statePath, state);
     salesReports(directory, products, state, observations);
   }

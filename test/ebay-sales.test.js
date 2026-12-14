@@ -259,3 +259,31 @@ test('discovery resumes a failed first page rather than silently abandoning its 
   assert.equal(result.observations, 1);
   assert.equal(result.pending_batches, 0);
 });
+
+test('one broken scope is isolated without blocking other products or immediately retrying its singleton', async t => {
+  const dir = fixture(t), calls = [];
+  const result = await collectSales(dir, products, { ...options(async params => {
+    calls.push(params.ids);
+    if (params.ids.split(',').includes('1')) return { status: 500 };
+    return page(params.ids.split(',').map(id => sale(id)));
+  }), batchSize: 2, mode: 'discover' });
+  assert.equal(new Set(calls).size, calls.length);
+  assert.equal(result.observations, 3);
+  assert.equal(result.failed_batches, 1);
+  await collectSales(dir, products, { ...options(async () => { throw Error('deferred scopes must not fetch'); }),
+    batchSize: 2, mode: 'discover' });
+  const recovered = await collectSales(dir, products, { ...options(async params => {
+    assert.equal(params.ids, '1'); return page([sale('1')]);
+  }), now: new Date('2026-12-14T21:00:00Z'), mode: 'discover' });
+  assert.equal(recovered.failed_batches, 0);
+  assert.equal(recovered.observations, 4);
+});
+
+test('a provider outage stops after three failed scopes without dropping any split work', async t => {
+  const dir = fixture(t); let calls = 0;
+  await assert.rejects(collectSales(dir, products, { ...options(async () => { calls++; return { status: 503 }; }),
+    batchSize: 2, mode: 'discover' }), /Three consecutive/);
+  assert.equal(calls, 3);
+  const saved = new Set(Object.values(readState(dir).batches).flatMap(batch => batch.product_ids));
+  assert.deepEqual([...saved].sort(), [1, 2, 3, 4]);
+});

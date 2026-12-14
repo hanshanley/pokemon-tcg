@@ -120,8 +120,12 @@ honors provider limits, never switches identities to evade them, and retains
 completed pages before advancing checkpoints. Explicit unmapped-ID replies
 do not block other products and are rechecked after 30 days; they do not prove
 that the products themselves are unsupported. Mixed batches can silently omit
-IDs: a read batch never certifies that every requested product was resolved. Other source
-errors remain visible and stop the run without retries. Reads use the verified
+IDs: a read batch never certifies that every requested product was resolved.
+A first-page 5xx can be isolated into smaller scopes; the failed scope is not
+retried unchanged. Failed single-card or already-paginating scopes keep their
+cursors and wait six hours while unrelated products continue. Three consecutive
+5xx responses stop the pass, and coverage exposes deferred failures. Denials,
+invalid records and other errors still stop immediately. Reads use the verified
 `source=ebay` public tape: date-filtered and set-wide reads failed live tests.
 Exhausting that tape is not proof of complete history, current sales or all-country
 coverage. Provider-hidden outliers/exclusions remain unavailable.

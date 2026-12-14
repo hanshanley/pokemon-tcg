@@ -59,8 +59,14 @@ batches were observed silently omitting unmapped IDs, without `data.invalid`;
 batch completion therefore means only that requested scope was read, not that
 every product was resolved or its complete sales obtained. Alternate Japanese
 provider IDs also returned HTTP 500, and public catalog lookups returned 502;
-no alternate-ID matches were invented. Other HTTP errors
-stop without retries and preserve prior rows/checkpoints. An empty successful
+no alternate-ID matches were invented. Subsequent lexical search verified the
+Japanese sales ID `SV4K-1`, distinct from the rejected catalog-image ID
+`sv4k_ja-1`; that canonical ID returned actual eBay sales for Ancient Roar Pansage.
+First-page 5xx scopes can be bisected within the same request/unit ceilings;
+unchanged scopes are not retried. Single-ID and already-cursored failures are
+deferred six hours, and three consecutive 5xx responses stop the pass. Denials
+and invalid records still stop immediately. All prior rows/cursors remain saved.
+An empty successful
 page remains unknown coverage. The source archive, listing counts and Jsonify
 sample remain separate and must not be added to overlapping TCGplayer totals.
 
