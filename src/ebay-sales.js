@@ -131,6 +131,7 @@ export function salesReports(directory, products, state, observations) {
   const days = new Map();
   for (const row of listings) days.set(row.sold_date, (days.get(row.sold_date) ?? 0) + 1);
   const checked = Object.values(state.progress);
+  const observedSourceCards = new Set(enriched.map(row => row.source_card_id));
   const inventory = products.map(product => ({ ...product,
     query_status: state.progress[product.product_id]?.status ?? 'not_checked',
     preferred_query_input: state.query_ids?.[product.product_id]?.id ?? String(product.product_id),
@@ -149,10 +150,11 @@ export function salesReports(directory, products, state, observations) {
     failed_batches: Object.values(state.batches).filter(batch => batch.retry_after).length,
     source_errors_in_last_run: state.source_errors_in_last_run ?? 0,
     verified_query_aliases: Object.keys(state.query_ids ?? {}).length,
+    query_aliases_with_retained_rows: Object.values(state.query_ids ?? {}).filter(identity => observedSourceCards.has(identity.id)).length,
     identity_discovery_error: state.identity_discovery?.last_error ?? null,
     observations: observations.length, distinct_listing_dates: listings.length,
     unlinked_observations: enriched.filter(row => row.item_id === null).length,
-    observed_provider_cards: new Set(enriched.map(row => row.source_card_id)).size,
+    observed_provider_cards: observedSourceCards.size,
     matched_catalog_products: new Set(enriched.map(row => row.product_id).filter(Boolean)).size,
     latest_retained_sale_date: enriched.map(row => row.sold_date).sort().at(-1) ?? null,
     quota_month: state.month, monthly_requests: state.monthly_requests,
@@ -179,8 +181,9 @@ export function salesReports(directory, products, state, observations) {
   writeFileSync(join(directory, 'catalog-coverage.csv.gz'), gzipSync(csv(inventory,
     [...Object.keys(products[0]), 'query_status', 'preferred_query_input', 'last_query_at', 'last_head_query_at'])));
   writeFileSync(join(directory, 'query-identities.csv.gz'), gzipSync(csv(
-    Object.entries(state.query_ids ?? {}).map(([product_id, identity]) => ({ product_id, ...identity })),
-    ['product_id', 'id', 'source_set', 'verified_at', 'basis', 'has_reported_market_data'])));
+    Object.entries(state.query_ids ?? {}).map(([product_id, identity]) => ({ product_id, ...identity,
+      has_retained_source_rows: observedSourceCards.has(identity.id) })),
+    ['product_id', 'id', 'source_set', 'verified_at', 'basis', 'has_reported_market_data', 'has_retained_source_rows'])));
   saveJson(join(directory, 'coverage.json'), coverage);
   return coverage;
 }

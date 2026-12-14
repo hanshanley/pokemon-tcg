@@ -37,6 +37,7 @@ test('set-wide identities recover Japanese queries without treating query target
     read: async params => { assert.equal(params.ids, 'SV4K-1,SV4K-2'); return sales([{ ...sale, title: 'Pansage' }]); },
   });
   assert.equal(result.verified_query_aliases, 2);
+  assert.equal(result.query_aliases_with_retained_rows, 1);
   assert.equal(result.observations, 1);
   assert.equal(result.matched_catalog_products, 0);
   assert.equal(result.monthly_reserved_units, 3);

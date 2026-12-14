@@ -124,6 +124,10 @@ Completed saved metadata is replayed without API requests when matching rules or
 the native catalog change. Newly ambiguous native numbers revoke earlier aliases;
 replay never resets acquisition cursors, rewrites source evidence, or refunds
 previously charged quota.
+The crosswalk's `has_retained_source_rows` and coverage's
+`query_aliases_with_retained_rows` distinguish metadata joins from identities
+that actually appear in the retained sale tape. Price/activity hints and a
+successful metadata lookup do not guarantee that the sales endpoint accepts an ID.
 Set discovery alternates newer and older catalog groups, and aliases with
 provider-reported price or activity hints are queried first; those hints are not
 asserted as eBay sale counts. Daily balanced runs rotate discovery, backfill and
