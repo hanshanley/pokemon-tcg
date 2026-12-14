@@ -135,6 +135,9 @@ card reaches a fully retained page or the provider ends the scope; the original
 history cursor is never replaced. The inventory includes `last_head_query_at`,
 which records a request rather than certifying current or complete source data.
 Manual workflow runs can select `focus=refresh` to test current reads directly.
+New CLI scopes use at most ten IDs and shrink for small unit budgets, leaving room
+to isolate upstream errors instead of spending the whole pass on one failed
+reservation. Existing larger cursor scopes retain their original inputs.
 
 The job batches up to 50 catalog IDs per request, with up to 50 rows per resolved
 card. It defaults to 50 API units and at most 50 requests daily, persisting exact

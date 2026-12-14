@@ -92,6 +92,10 @@ reaches a page containing only retained facts, or the provider exhausts the scop
 one already-known card cannot prematurely stop another card's catchup. Deferred
 refresh scopes are not cloned during cooldown. `last_head_query_at` and
 `products_head_queried_today` expose request coverage, not certified sale freshness.
+Unread failed scopes remain discovery retries rather than being cloned into head
+refresh. New CLI scopes contain at most ten IDs (fewer under small budgets) so one
+unbilled 5xx reservation does not consume an entire normal pass before isolation
+can run. Existing opaque cursor scopes are never resized to obtain this headroom.
 Recovered aliases receive acquisition priority even if an older numeric scope
 is still paginating; the older cursor and exact input list remain unchanged.
 Completed retained search pages are replayed without HTTP requests when joining

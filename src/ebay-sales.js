@@ -269,6 +269,8 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     `${id}:${batch.query_ids?.[i] ?? id}`)));
   const refreshingInputs = new Set(allBatches.filter(batch => batch.refresh).flatMap(batch =>
     batch.product_ids.map((id, i) => `${id}:${batch.query_ids?.[i] ?? id}`)));
+  const unreadInputs = new Set(allBatches.filter(batch => !batch.refresh && !batch.cursor && !batch.rows).flatMap(batch =>
+    batch.product_ids.map((id, i) => `${id}:${batch.query_ids?.[i] ?? id}`)));
   const deferredInputs = new Set(allBatches.filter(batch => batch.retry_after && Date.parse(batch.retry_after) > now.getTime())
     .flatMap(batch => batch.product_ids.map((id, i) => `${id}:${batch.query_ids?.[i] ?? id}`)));
   const queryKey = product => `${product.product_id}:${state.query_ids?.[product.product_id]?.id ?? product.product_id}`;
@@ -302,7 +304,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   const freshTargets = new Set(fresh.flatMap(batch => batch.product_ids));
   const refresh = makeBatches(products.filter(p => state.progress[p.product_id] &&
     !freshTargets.has(p.product_id) &&
-    !refreshingInputs.has(queryKey(p)) && !deferredInputs.has(queryKey(p)) &&
+    !refreshingInputs.has(queryKey(p)) && !unreadInputs.has(queryKey(p)) && !deferredInputs.has(queryKey(p)) &&
     (state.progress[p.product_id].status !== 'unmapped_query_id' ||
       now.getTime() - Date.parse(state.progress[p.product_id].checked_at) >= 30 * 86400000) &&
     (state.head_checks[queryKey(p)] ?? '').slice(0, 10) < now.toISOString().slice(0, 10))
@@ -451,9 +453,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       { signal: AbortSignal.timeout(60000) });
     if (!response.ok) throw new Error(`Catalog download returned HTTP ${response.status}.`);
     const products = readProductCatalog(Buffer.from(await response.arrayBuffer()));
+    const maxUnits = Number(process.env.EBAY_SALES_MAX_UNITS ?? 50);
     console.log(JSON.stringify(await collectSales(resolve('reports/ebay-sales'), products,
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
-        maxUnits: Number(process.env.EBAY_SALES_MAX_UNITS ?? 50),
+        maxUnits, batchSize: Math.min(10, Math.max(1, Math.floor(maxUnits / 3))),
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
         focus: process.env.EBAY_SALES_FOCUS && process.env.EBAY_SALES_FOCUS !== 'auto' ? process.env.EBAY_SALES_FOCUS :
           ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],

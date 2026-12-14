@@ -288,6 +288,19 @@ test('refresh failures preserve historical progress and do not spawn another hea
   assert.equal(Object.values(readState(dir).batches).filter(batch => batch.refresh).length, 1);
 });
 
+test('a failed unread scope is not cloned into head refresh ahead of previously working products', async t => {
+  const dir = fixture(t), catalog = products.slice(0, 2);
+  await collectSales(dir, catalog.slice(0, 1), { ...options(async () => page([sale()], 'history')), maxRequests: 1 });
+  await assert.rejects(collectSales(dir, catalog, { ...options(async params => {
+    assert.equal(params.ids, '2'); return { status: 503 };
+  }), maxRequests: 1 }));
+  await collectSales(dir, catalog, { ...options(async params => {
+    assert.equal(params.ids, '1'); assert.equal(params.cursor, null); return page([sale()], 'overlap');
+  }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, focus: 'refresh' });
+  assert.equal(Object.values(readState(dir).batches).filter(batch => batch.refresh).length, 0);
+  assert.equal(Object.values(readState(dir).batches).find(batch => batch.cursor)?.cursor, 'history');
+});
+
 test('all-unmapped batches cost their reported minimum without claiming the products do not exist', async t => {
   const dir = fixture(t);
   const result = await collectSales(dir, products, { ...options(async params => ({
