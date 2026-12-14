@@ -177,7 +177,9 @@ test('lost identity provenance stops acquisition rather than silently reusing un
     readIdentities: async params => search(params), read: async () => sales(),
   });
   rmSync(join(dir, 'identity-observations.jsonl.gz'));
-  await assert.rejects(collectSales(dir, products, { ...options, identityRequests: 1,
-    read: async () => { throw Error('sales must not run after provenance loss'); },
-  }), /Missing saved identity observations/);
+  for (const identityRequests of [0, 1]) {
+    await assert.rejects(collectSales(dir, products, { ...options, identityRequests,
+      read: async () => { throw Error('sales must not run after provenance loss'); },
+    }), /Missing saved identity observations/);
+  }
 });

@@ -200,6 +200,10 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       !state.progress || existsSync(statePath) !== existsSync(archivePath)) {
     throw new Error('Missing or invalid saved sales checkpoint; refusing to reset the quota or archive.');
   }
+  if ((Object.keys(state.query_ids ?? {}).length || Object.keys(state.identity_discovery?.groups ?? {}).length) &&
+      !existsSync(join(directory, 'identity-observations.jsonl.gz'))) {
+    throw new Error('Missing saved identity observations; refusing to discard provenance.');
+  }
   if (state.version === 1) {
     state.version = 2; state.monthly_units = state.monthly_requests;
     state.batches = {}; state.next_batch = 0;
