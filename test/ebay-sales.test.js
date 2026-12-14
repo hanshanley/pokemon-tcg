@@ -248,3 +248,14 @@ test('legacy checkpoints migrate without resetting charged requests, history, or
   assert.equal(result.observations, 2);
   assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')).subarray(0, before.length), before);
 });
+
+test('discovery resumes a failed first page rather than silently abandoning its query targets', async t => {
+  const dir = fixture(t);
+  await assert.rejects(collectSales(dir, products, { ...options(async () => page([sale('123', { price_usd: -1 })])),
+    batchSize: 50, mode: 'discover', maxRequests: 1 }));
+  const result = await collectSales(dir, products, { ...options(async params => {
+    assert.equal(params.ids.split(',').length, 4); assert.equal(params.cursor, null); return page([sale()]);
+  }), batchSize: 50, mode: 'discover', maxRequests: 1 });
+  assert.equal(result.observations, 1);
+  assert.equal(result.pending_batches, 0);
+});

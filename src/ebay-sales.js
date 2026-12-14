@@ -231,7 +231,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       now.getTime() - Date.parse(state.progress[p.product_id].checked_at) >= 30 * 86400000) &&
     state.progress[p.product_id].checked_at.slice(0, 10) < now.toISOString().slice(0, 10))
     .sort((a, b) => state.progress[a.product_id].checked_at.localeCompare(state.progress[b.product_id].checked_at)));
-  const lists = mode === 'discover' ? [fresh] : [fresh, pending, refresh], queue = [];
+  const lists = mode === 'discover' ? [pending.filter(batch => !batch.cursor), fresh] : [fresh, pending, refresh], queue = [];
   for (let i = 0; i < Math.max(...lists.map(list => list.length)); i++) {
     for (const list of lists) if (list[i]) queue.push(list[i]);
   }
