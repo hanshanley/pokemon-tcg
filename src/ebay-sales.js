@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { csv } from './store.js';
 import { productResolver, readProductCatalog } from './ebay-products.js';
-import { discoverQueryIdentities } from './ebay-identities.js';
+import { discoverQueryIdentities, reconcileQueryIdentities } from './ebay-identities.js';
 
 const endpoint = 'https://silphcoanalytics.xyz/api/v3/sales';
 const monthlyBudget = 1800;
@@ -241,6 +241,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       .sort(([a], [b]) => a.localeCompare(b))))).digest('hex');
   const seen = new Set(observations.map(hash));
   state.head_checks ??= {};
+  reconcileQueryIdentities(directory, products, state);
   if (!existsSync(archivePath)) writeFileSync(archivePath, gzipSync(''));
   const started = Date.now(), deadline = started + 24 * 60000;
   const beforeIdentityUnits = state.monthly_units, beforeIdentityRequests = state.monthly_requests;

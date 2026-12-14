@@ -75,7 +75,7 @@ function number(value) {
 }
 
 function setWords(value) {
-  return words(value.replace(/^[A-Z][A-Z\d.]*\s*:\s*/i, '')
+  return words(value.replace(/^[A-Z][A-Z\d.-]*\s*:\s*/i, '')
     .replace(/\b(?:Scarlet\s*&\s*Violet|Sword\s*&\s*Shield)\b/gi, ''));
 }
 

@@ -108,16 +108,22 @@ verified product matches. Ambiguous/conflicting matches remain unknown.
 
 Japanese numeric-ID gaps also receive set-wide identity discovery, using up to
 five search pages per run within the same request/unit ceilings. A query alias
-is accepted only after the set search finishes and language, set code, set name
-and a unique native collector number agree. The
+is accepted only after the set search finishes and language, set name and a
+unique native collector number agree. Coded sets also require the provider's
+matching code (including its explicit `ja-` prefix); uncoded sets require a unique
+native set label and exactly one provider set identity. The
 [query identity crosswalk](reports/ebay-sales/query-identities.csv.gz) and
 [every returned identity-search row](reports/ebay-sales/identity-observations.jsonl.gz)
 are downloadable. These metadata matches recover acquisition IDs, not verified
 listing identities or sales coverage. Recovered queries can run beside older
 numeric-ID cursors without rewriting their scopes. Identity discovery errors are
 reported separately and do not block working sale reads, except access denials
-and rate limits. This currently addresses coded Japanese singles, not sealed
+and rate limits. This currently addresses numbered Japanese products, not sealed
 identity matching.
+Completed saved metadata is replayed without API requests when matching rules or
+the native catalog change. Newly ambiguous native numbers revoke earlier aliases;
+replay never resets acquisition cursors, rewrites source evidence, or refunds
+previously charged quota.
 Set discovery alternates newer and older catalog groups, and aliases with
 provider-reported price or activity hints are queried first; those hints are not
 asserted as eBay sale counts. Daily balanced runs rotate discovery, backfill and

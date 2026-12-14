@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { collectSales } from '../src/ebay-sales.js';
+import { reconcileQueryIdentities } from '../src/ebay-identities.js';
 
 const now = new Date('2026-12-14T14:00:00Z');
 const products = [
@@ -182,4 +183,51 @@ test('lost identity provenance stops acquisition rather than silently reusing un
       read: async () => { throw Error('sales must not run after provenance loss'); },
     }), /Missing saved identity observations/);
   }
+});
+
+test('uncoded Japanese sets and provider language-prefixed set IDs remain eligible for acquisition', async t => {
+  for (const [nativeSet, providerSet, providerName] of [
+    ['Expansion Pack', 'ja-base', 'Expansion Pack'],
+    ['HSZ: National Beginning Set', 'ja-hsz', 'National Beginning Set'],
+    ['SV-P: Promotional Cards', 'ja-sv-p', 'Promotional Cards'],
+  ]) {
+    const catalog = [{ ...products[0], set_name: nativeSet }];
+    const result = await collectSales(fixture(t), catalog, { ...options, identityRequests: 1,
+      readIdentities: async params => { assert.equal(params.q, providerName); return search(params,
+        [{ ...identities[0], set_id: providerSet, set_name: providerName }]); },
+      read: async params => { assert.equal(params.ids, 'SV4K-1'); return sales([]); },
+    });
+    assert.equal(result.verified_query_aliases, 1);
+  }
+});
+
+test('uncoded sets require unique native labels and a single provider set across the completed search', async t => {
+  const catalog = products.map(p => ({ ...p, set_name: 'Expansion Pack' }));
+  for (const native of [catalog, [catalog[0], { ...catalog[1], group_id: 8 }]]) {
+    const result = await collectSales(fixture(t), native, { ...options, identityRequests: 2,
+      readIdentities: async params => search(params, identities.map((row, i) => ({ ...row,
+        set_name: 'Expansion Pack', set_id: `ja-printing-${i}` }))),
+      read: async params => { assert.deepEqual(params.ids.split(',').sort(), ['11', '12']); return sales([]); },
+    });
+    assert.equal(result.verified_query_aliases, 0);
+  }
+});
+
+test('completed identity evidence is replayable without requests and new catalog ambiguity revokes stale aliases', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products, { ...options, identityRequests: 1,
+    readIdentities: async params => search(params), read: async () => sales(),
+  });
+  const statePath = join(dir, 'state.json'), state = JSON.parse(readFileSync(statePath));
+  const prefix = readFileSync(join(dir, 'identity-observations.jsonl.gz'));
+  const counters = [state.monthly_requests, state.monthly_units];
+  state.query_ids = {}; delete state.identity_discovery.matching_version;
+  reconcileQueryIdentities(dir, products, state);
+  assert.equal(Object.keys(state.query_ids).length, 2);
+  reconcileQueryIdentities(dir, [...products, { ...products[0], product_id: 13 }], state);
+  assert.equal(state.query_ids[11], undefined);
+  assert.equal(state.query_ids[13], undefined);
+  assert.equal(state.query_ids[12].id, 'SV4K-2');
+  assert.deepEqual([state.monthly_requests, state.monthly_units], counters);
+  assert.deepEqual(readFileSync(join(dir, 'identity-observations.jsonl.gz')), prefix);
 });

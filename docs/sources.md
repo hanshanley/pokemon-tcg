@@ -73,7 +73,10 @@ they do not advance the checkpoint or establish aliases.
 Set-filtered and empty-query alternatives failed
 live checks; the set-name query returned the full first page successfully.
 Aliases are published only after that set's search pages finish, and require
-matching language, set code, set name and a unique native collector number.
+matching language, set name and a unique native collector number. Coded sets
+accept the matching provider code with or without its explicit `ja-` prefix.
+Uncoded sets require a unique native set label and exactly one provider set ID
+across the completed search; duplicate labels or provider sets remain ambiguous.
 Ambiguous native numbers or multiple provider identities are not guessed.
 All returned search rows are archived separately, including unmatched metadata.
 Five identity pages per normal run share the existing request/unit limits.
@@ -91,7 +94,11 @@ refresh scopes are not cloned during cooldown. `last_head_query_at` and
 `products_head_queried_today` expose request coverage, not certified sale freshness.
 Recovered aliases receive acquisition priority even if an older numeric scope
 is still paginating; the older cursor and exact input list remain unchanged.
-This is identity recovery for coded Japanese singles, not a substitute sales
+Completed retained search pages are replayed without HTTP requests when joining
+rules or the native catalog change. Rejected response scopes are not replayed;
+incomplete scans never establish new aliases. New catalog ambiguity revokes stale
+aliases while preserving source evidence, charged quota and existing sale cursors.
+This is identity recovery for numbered Japanese products, not a substitute sales
 dataset, verified listing classification, or sealed-product coverage.
 First-page 5xx scopes can be bisected within the same request/unit ceilings;
 unchanged scopes are not retried. Single-ID and already-cursored failures are
