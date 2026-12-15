@@ -70,7 +70,7 @@ The two datasets are never added together.
 | 2 | Eevee | 1,214 | 729 |
 | 3 | Mew | 897 | 505 |
 | 4 | Rayquaza | 878 | 324 |
-| 5 | Gengar | 876 | 527 |
+| 5 | Gengar | 875 | 526 |
 | 6 | Mewtwo | 870 | 580 |
 | 7 | Meowth | 853 | 706 |
 | 8 | Umbreon | 770 | 374 |
