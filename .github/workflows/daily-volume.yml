@@ -181,7 +181,10 @@ jobs:
           JS
   continue:
     needs: [plan, verify]
-    if: ${{ needs.verify.outputs.next != '' && needs.verify.outputs.next != 'stop' }}
+    if: >-
+      ${{ always() && !cancelled() &&
+          needs.plan.result == 'success' && needs.verify.result == 'success' &&
+          needs.verify.outputs.next != '' && needs.verify.outputs.next != 'stop' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

@@ -59,6 +59,7 @@ test('continuations validate budgets and cannot run after publication-only or un
   assert.match(planning, /needs\.second\.result == 'success'[\s\S]*needs\.second\.result == 'skipped' && needs\.first\.outputs\.status == 'complete'/);
   assert.match(planning, /needs\.third\.result == 'success'[\s\S]*needs\.third\.result == 'skipped'[\s\S]*needs\.second\.outputs\.status == 'complete'/);
   const continuation = workflow.split('  continue:')[1];
+  assert.match(continuation, /always\(\) && !cancelled\(\) &&\s*needs\.plan\.result == 'success' && needs\.verify\.result == 'success'/);
   assert.match(continuation, /needs\.verify\.outputs\.next != '' && needs\.verify\.outputs\.next != 'stop'/);
   assert.match(continuation, /sleep 300/);
   assert.match(continuation, /-f "remaining_runs=\$NEXT"/);
