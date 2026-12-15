@@ -84,6 +84,39 @@ test('fresh samples do not request run history or dispatch collection', async ()
   assert.deepEqual(options.calls, []);
 });
 
+test('overdue catalog sales recover with daily pacing even when report timestamps are fresh', async () => {
+  const options = sampleFixture([{ status: 'completed', created_at: '2026-12-09T14:00:00Z' }]);
+  options.sales = { generated_at: now.toISOString(), last_successful_sales_read_at: '2026-12-09T14:00:00Z' };
+  options.dispatch = async (workflow, inputs) => options.dispatched.push({ workflow, inputs });
+  assert.deepEqual(await refreshOverdueSamples(ebay, individual, options), ['ebay-sales.yml']);
+  assert.deepEqual(options.dispatched, [{ workflow: 'ebay-sales.yml', inputs: { preserve_daily_budget: 'true' } }]);
+});
+
+test('catalog recovery accepts recent real reads and legacy reports without inventing capture times', async () => {
+  for (const sales of [
+    { generated_at: '2026-12-08T14:00:00Z', last_successful_sales_read_at: now.toISOString() },
+    { generated_at: now.toISOString() },
+  ]) {
+    const options = { ...sampleFixture(), sales };
+    assert.deepEqual(await refreshOverdueSamples(ebay, individual, options), []);
+    assert.deepEqual(options.calls, []);
+  }
+  const options = { ...sampleFixture(), sales: { generated_at: now.toISOString(), last_successful_sales_read_at: null } };
+  assert.deepEqual(await refreshOverdueSamples(ebay, individual, options), ['ebay-sales.yml']);
+});
+
+test('catalog recovery does not race active collection or repeat failed attempts within a day', async () => {
+  for (const history of [
+    [{ status: 'in_progress', created_at: '2026-12-08T14:00:00Z' }],
+    [{ status: 'queued', created_at: '2026-12-08T14:00:00Z' }],
+    [{ status: 'completed', conclusion: 'failure', created_at: '2026-12-09T15:00:01Z' }],
+  ]) {
+    const options = { ...sampleFixture(history), sales: { last_successful_sales_read_at: null } };
+    assert.deepEqual(await refreshOverdueSamples(ebay, individual, options), []);
+    assert.deepEqual(options.dispatched, []);
+  }
+});
+
 test('overdue samples restart using actual captures instead of regenerated report dates', async () => {
   const options = sampleFixture([{ status: 'completed', created_at: '2026-12-10T11:00:00Z' }]);
   const result = await refreshOverdueSamples({ generated_at: now.toISOString(),

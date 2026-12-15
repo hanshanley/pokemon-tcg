@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export async function refreshOverdueSamples(ebay, individual, { repo, api, dispatch, now = new Date() }) {
+export async function refreshOverdueSamples(ebay, individual, { repo, api, dispatch, sales, now = new Date() }) {
   const overdue = (value, hours) => {
     const age = now.getTime() - Date.parse(value);
     return !Number.isFinite(age) || age < -300000 || age >= hours * 3600000;
@@ -14,13 +14,16 @@ export async function refreshOverdueSamples(ebay, individual, { repo, api, dispa
       !Array.isArray(individual?.products) || !individual.products.length ||
       individual.products.some(product => !['partial', 'observed'].includes(product.status) ||
         overdue(product.last_collected, 3))) workflows.push('individual-sales.yml');
+  if (sales && overdue(Object.hasOwn(sales, 'last_successful_sales_read_at')
+    ? sales.last_successful_sales_read_at : sales.generated_at, 24)) workflows.push('ebay-sales.yml');
   const started = [];
   for (const workflow of workflows) {
     const result = await api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=10`);
     if (!Array.isArray(result.workflow_runs)) throw new Error('Missing sample workflow run history.');
+    const retryHours = workflow === 'ebay-sales.yml' ? 24 : 3;
     if (result.workflow_runs.some(run => run.status !== 'completed' ||
-        now.getTime() - Date.parse(run.created_at) < 3 * 3600000)) continue;
-    await dispatch(workflow);
+        now.getTime() - Date.parse(run.created_at) < retryHours * 3600000)) continue;
+    await dispatch(workflow, workflow === 'ebay-sales.yml' ? { preserve_daily_budget: 'true' } : {});
     started.push(workflow);
   }
   return started;
@@ -62,14 +65,16 @@ export async function recoverRunnerFailure(run, { repo, api, rerun }) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2);
-    if (args[0] === '--samples' && args.length === 3) {
+    if (args[0] === '--samples' && [3, 4].includes(args.length)) {
       const repo = process.env.GITHUB_REPOSITORY;
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new Error('Set GITHUB_REPOSITORY to the target repository.');
       const started = await refreshOverdueSamples(
         JSON.parse(readFileSync(args[1], 'utf8')), JSON.parse(readFileSync(args[2], 'utf8')), {
           repo,
+          sales: args[3] ? JSON.parse(readFileSync(args[3], 'utf8')) : undefined,
           api: route => JSON.parse(execFileSync('gh', ['api', route], { encoding: 'utf8', timeout: 45000 })),
-          dispatch: workflow => execFileSync('gh', ['workflow', 'run', workflow, '--repo', repo, '--ref', 'main'],
+          dispatch: (workflow, inputs) => execFileSync('gh', ['workflow', 'run', workflow, '--repo', repo, '--ref', 'main',
+            ...Object.entries(inputs).flatMap(([key, value]) => ['-f', `${key}=${value}`])],
             { stdio: 'inherit', timeout: 45000 }),
         });
       console.log(JSON.stringify({ sample_workflows_started: started }));

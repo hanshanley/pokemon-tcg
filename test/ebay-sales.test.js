@@ -130,6 +130,19 @@ test('daily refresh rereads the public tape, deduplicates unchanged facts, and r
   assert.match(gunzipSync(readFileSync(join(dir, 'listings.csv.gz'))).toString(), /,"3","ebay",/);
 });
 
+test('failed sales reads do not refresh the successful-source timestamp', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, options(async () => page([sale()])));
+  const checkedAt = readState(dir).last_successful_sales_read_at;
+  assert.equal(checkedAt.slice(0, 10), '2026-12-14');
+  await assert.rejects(collectSales(dir, single, { ...options(async () => ({ status: 500 })),
+    now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, focus: 'refresh' }), /No sales page succeeded/);
+  const report = JSON.parse(readFileSync(join(dir, 'coverage.json')));
+  assert.equal(report.last_successful_sales_read_at, checkedAt);
+  assert.equal(readState(dir).last_successful_sales_read_at, checkedAt);
+  assert.equal(report.generated_at.slice(0, 10), '2026-12-15');
+});
+
 test('observed provider IDs refresh independently of catalog identity and unfinished native cursors', async t => {
   const dir = fixture(t), single = products.slice(0, 1);
   await collectSales(dir, single, { ...options(async () => page([sale('123', { title: 'Pikachu' })], 'old-history')),

@@ -153,6 +153,9 @@ batch scopes, cursors and a conservative 1,800-unit project-wide monthly cap.
 Scheduled runs divide remaining units across the remaining UTC days, reserving
 sales capacity before metadata. Backfill can retain its original larger scope
 only while leaving at least one unit per future day. Manual ceilings stay explicit.
+Native workflow runs also recover catalog-driven eBay collection after 24 hours
+without a successful sales read. Recovery respects active/recent runs and enables
+the same remaining-month pacing; regenerated reports do not count as source reads.
 Each batch's maximum charge is reserved before the request; only an explicit
 `X-Quota-Cost` can release unused reservation. A missing cost header keeps the
 full reservation. Existing single-card cursors and charged requests migrate

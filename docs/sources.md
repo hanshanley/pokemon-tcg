@@ -51,6 +51,12 @@ license is asserted.
 Scheduled passes lower that ceiling to spread the remaining allowance over the
 remaining UTC days, reserving sales capacity before metadata and retaining room
 for existing backfill scopes without exhausting every future day's allowance.
+The native workflow's freshness fallback also checks catalog-driven eBay sales.
+After 24 hours without a successful sales read it can dispatch a paced recovery,
+unless that workflow is active or was attempted within the last 24 hours.
+`last_successful_sales_read_at` advances only after a validated sales page is
+retained, never on a failed request or report regeneration. It measures source
+access, not new sales, product resolution or marketplace completeness.
 The [source probe receipts](../reports/ebay-sales/source-probes.jsonl.gz) retain
 the additional December 15 validation responses: documented set and monthly
 MCP tape calls also failed, and the ungrouped monthly REST tape returned HTTP 500.

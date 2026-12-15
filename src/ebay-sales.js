@@ -139,6 +139,7 @@ export function salesReports(directory, products, state, observations) {
     last_query_at: state.progress[product.product_id]?.checked_at ?? null,
     last_head_query_at: state.head_checks?.[`${product.product_id}:${state.query_ids?.[product.product_id]?.id ?? product.product_id}`] ?? null }));
   const coverage = { provider: 'SilphCo Analytics', source: endpoint, generated_at: state.updated_at,
+    last_successful_sales_read_at: state.last_successful_sales_read_at ?? null,
     catalog_products: products.length, catalog_source_build: products[0]?.source_build,
     products_queried: products.filter(product => state.progress[product.product_id]).length,
     products_without_returned_rows: checked.filter(p => p.status === 'no_rows_or_unsupported').length,
@@ -477,6 +478,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           batch.seen.push(cursor);
           if (mode === 'balanced') queue.push(batch);
         } else delete state.batches[batch.id];
+        state.last_successful_sales_read_at = captured.toISOString();
       }
       saveJson(statePath, state);
       if (typeof response.quotaRemaining === 'number' && Number.isFinite(response.quotaRemaining) && response.quotaRemaining <= 0) {
@@ -508,7 +510,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(JSON.stringify(await collectSales(resolve('reports/ebay-sales'), products,
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
         maxUnits, batchSize: Math.min(10, Math.max(1, Math.floor(maxUnits / 3))),
-        preserveDailyBudget: process.env.GITHUB_EVENT_NAME === 'schedule',
+        preserveDailyBudget: process.env.GITHUB_EVENT_NAME === 'schedule' || process.env.EBAY_SALES_PRESERVE_DAILY_BUDGET === 'true',
         refreshObservedSources: true,
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
         focus: process.env.EBAY_SALES_FOCUS && process.env.EBAY_SALES_FOCUS !== 'auto' ? process.env.EBAY_SALES_FOCUS :
