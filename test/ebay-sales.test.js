@@ -135,6 +135,8 @@ test('observed provider IDs refresh independently of catalog identity and unfini
   await collectSales(dir, single, { ...options(async () => page([sale('123', { title: 'Pikachu' })], 'old-history')),
     maxRequests: 1 });
   const before = readState(dir), prefix = readFileSync(join(dir, 'observations.jsonl.gz'));
+  before.batches[before.progress[1].batch_id].query_ids = ['base1-58'];
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(before));
   const result = await collectSales(dir, single, { ...options(async params => {
     assert.equal(params.ids, 'base1-58'); assert.equal(params.cursor, null);
     return page([sale('456', { title: 'Pikachu', sold_at: '2026-12-14T00:00:00' })]);

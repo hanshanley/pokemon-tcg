@@ -338,7 +338,9 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     .sort((a, b) => (state.head_checks[queryKey(a)] ?? '').localeCompare(state.head_checks[queryKey(b)] ?? '') ||
       Number(Boolean(state.query_ids?.[b.product_id]?.has_reported_market_data)) -
       Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data))), true);
-  const activeSourceInputs = new Set(allBatches.flatMap(batch => batch.query_ids ?? batch.product_ids.map(String)));
+  const activeSourceInputs = new Set(allBatches.filter(batch => batch.refresh ||
+    batch.retry_after && Date.parse(batch.retry_after) > now.getTime() || !batch.cursor && !batch.rows)
+    .flatMap(batch => batch.query_ids ?? batch.product_ids.map(String)));
   const observedSources = new Map();
   for (const row of refreshObservedSources ? observations : []) {
     if (/^[a-z0-9_.:-]+$/i.test(row.source_card_id) && !activeSourceInputs.has(row.source_card_id) &&
