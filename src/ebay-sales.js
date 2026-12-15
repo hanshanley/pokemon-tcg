@@ -9,6 +9,7 @@ import { discoverQueryIdentities, reconcileQueryIdentities } from './ebay-identi
 
 const endpoint = 'https://silphcoanalytics.xyz/api/v3/sales';
 const monthlyBudget = 1800;
+const scopeSize = batch => batch.query_ids?.length ?? batch.product_ids.length;
 const observationFields = ['sale_id', 'source_card_id', 'item_id', 'sold_date', 'source_sold_at',
   'reported_price_usd', 'marketplace', 'grade_key', 'finish', 'edition', 'stamp', 'language',
   'excluded', 'is_outlier', 'item_url', 'captured_at', 'source_generated_at',
@@ -146,6 +147,8 @@ export function salesReports(directory, products, state, observations) {
     pending_refresh_cursors: Object.values(state.batches).filter(batch => batch.refresh && batch.cursor).length,
     products_head_queried_today: inventory.filter(product =>
       product.last_head_query_at?.slice(0, 10) === state.updated_at.slice(0, 10)).length,
+    observed_source_heads_queried_today: Object.values(state.source_head_checks ?? {}).filter(checkedAt =>
+      checkedAt.slice(0, 10) === state.updated_at.slice(0, 10)).length,
     pending_batches: Object.keys(state.batches).length,
     failed_batches: Object.values(state.batches).filter(batch => batch.retry_after).length,
     source_errors_in_last_run: state.source_errors_in_last_run ?? 0,
@@ -171,6 +174,7 @@ export function salesReports(directory, products, state, observations) {
       'Counts are distinct listing/date pairs, not transactions or units. Prices are provider-reported USD amounts, not independently verified paid totals.',
       'Captured and generated timestamps do not certify new sales or source completeness. No revenue totals are computed.',
       'Head queries run separately from older history cursors. Head-query timestamps measure requests, not resolved products or current source coverage.',
+      'Refresh-focused passes also query already-observed provider IDs independently of catalog mappings; these requests do not establish canonical product identities.',
       'This archive is separate from Jsonify and TCGplayer; overlapping records must not be added together.'],
     attribution: 'Data: SilphCo Analytics, https://silphcoanalytics.xyz/terms',
     downloads: ['observations.csv.gz', 'listings.csv.gz', 'daily.csv', 'catalog-coverage.csv.gz', 'observations.jsonl.gz',
@@ -192,6 +196,7 @@ export function salesReports(directory, products, state, observations) {
 
 export async function collectSales(directory, products, { maxRequests = 50, maxUnits = 50, batchSize = 50,
   identityRequests = 0, readIdentities, mode = 'balanced', focus = 'discovery', preserveDailyBudget = false,
+  refreshObservedSources = false,
   now = new Date(), read = requestSales,
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   if (!Number.isSafeInteger(maxRequests) || maxRequests < 1 || maxRequests > 500 ||
@@ -231,8 +236,11 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   if (!Number.isSafeInteger(state.monthly_units) || state.monthly_units < 0 ||
       !state.batches || !Number.isSafeInteger(state.next_batch) || state.next_batch < 0 ||
       Object.values(state.batches).some(batch => !Array.isArray(batch.product_ids) ||
-        !batch.product_ids.length || batch.product_ids.length > 50 || !Array.isArray(batch.seen) ||
-        batch.query_ids && (!Array.isArray(batch.query_ids) || batch.query_ids.length !== batch.product_ids.length ||
+        (batch.source_refresh
+          ? !batch.refresh || batch.product_ids.length !== 0 || !batch.query_ids?.length
+          : !batch.product_ids.length) ||
+        scopeSize(batch) > 50 || !Array.isArray(batch.seen) ||
+        batch.query_ids && (!Array.isArray(batch.query_ids) || !batch.source_refresh && batch.query_ids.length !== batch.product_ids.length ||
           batch.query_ids.some(id => typeof id !== 'string' || !/^[a-z0-9_.:-]+$/i.test(id))))) {
     throw new Error('Invalid saved batch or quota checkpoint; refusing to discard pending work.');
   }
@@ -245,8 +253,8 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     const reservedScope = mode === 'balanced' && focus === 'backfill' ? Math.max(0,
       ...Object.values(state.batches).filter(batch =>
         (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) &&
-        batch.product_ids.length <= maxUnits && batch.product_ids.length <= remaining - (days - 1))
-        .map(batch => batch.product_ids.length)) : 0;
+        scopeSize(batch) <= maxUnits && scopeSize(batch) <= remaining - (days - 1))
+        .map(scopeSize)) : 0;
     maxUnits = Math.min(maxUnits, remaining, Math.max(reservedScope, 1, Math.floor(remaining / days)));
   }
   state.last_run_unit_budget = maxUnits;
@@ -258,6 +266,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       .sort(([a], [b]) => a.localeCompare(b))))).digest('hex');
   const seen = new Set(observations.map(hash));
   state.head_checks ??= {};
+  state.source_head_checks ??= {};
   reconcileQueryIdentities(directory, products, state);
   if (!existsSync(archivePath)) writeFileSync(archivePath, gzipSync(''));
   const started = Date.now(), deadline = started + 24 * 60000;
@@ -265,8 +274,8 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   const available = Math.min(maxUnits, monthlyBudget - state.monthly_units);
   const backfillReservation = mode === 'balanced' && focus === 'backfill' ? Math.max(0,
     ...Object.values(state.batches).filter(batch =>
-      (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) && batch.product_ids.length <= available)
-      .map(batch => batch.product_ids.length)) : 0;
+      (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) && scopeSize(batch) <= available)
+      .map(scopeSize)) : 0;
   const salesReservation = Math.max(backfillReservation, Number(preserveDailyBudget && maxUnits > 0));
   let identityFailure;
   if (identityRequests && state.monthly_units < monthlyBudget) {
@@ -329,10 +338,26 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     .sort((a, b) => (state.head_checks[queryKey(a)] ?? '').localeCompare(state.head_checks[queryKey(b)] ?? '') ||
       Number(Boolean(state.query_ids?.[b.product_id]?.has_reported_market_data)) -
       Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data))), true);
-  if (focus === 'backfill') pending.sort((a, b) => b.product_ids.length - a.product_ids.length);
+  const activeSourceInputs = new Set(allBatches.flatMap(batch => batch.query_ids ?? batch.product_ids.map(String)));
+  const observedSources = new Map();
+  for (const row of refreshObservedSources ? observations : []) {
+    if (/^[a-z0-9_.:-]+$/i.test(row.source_card_id) && !activeSourceInputs.has(row.source_card_id) &&
+        (state.source_head_checks[row.source_card_id] ?? '').slice(0, 10) < now.toISOString().slice(0, 10)) {
+      if (row.sold_date > (observedSources.get(row.source_card_id) ?? '')) observedSources.set(row.source_card_id, row.sold_date);
+    }
+  }
+  const sourceIds = [...observedSources.keys()].sort((a, b) =>
+    (state.source_head_checks[a] ?? '').localeCompare(state.source_head_checks[b] ?? '') ||
+    observedSources.get(b).localeCompare(observedSources.get(a)) || a.localeCompare(b));
+  const sourceRefresh = [];
+  for (let i = 0; i < sourceIds.length; i += batchSize) sourceRefresh.push({
+    product_ids: [], query_ids: sourceIds.slice(i, i + batchSize), source_refresh: true,
+    refresh: true, cursor: null, rows: 0, seen: [],
+  });
+  if (focus === 'backfill') pending.sort((a, b) => scopeSize(b) - scopeSize(a));
   if (focus === 'refresh') pending.sort((a, b) => Number(Boolean(b.refresh)) - Number(Boolean(a.refresh)));
   const lists = mode === 'discover' ? [pending.filter(batch => !batch.cursor), fresh] :
-    focus === 'backfill' ? [pending, refresh, fresh] : focus === 'refresh' ? [refresh, fresh, pending] : [fresh, pending, refresh];
+    focus === 'backfill' ? [pending, refresh, fresh] : focus === 'refresh' ? [[...sourceRefresh, ...refresh], fresh, pending] : [fresh, pending, refresh];
   const queue = [];
   for (let i = 0; i < Math.max(...lists.map(list => list.length)); i++) {
     for (const list of lists) if (list[i]) queue.push(list[i]);
@@ -345,17 +370,18 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     while (queue.length && requests < maxRequests && units < maxUnits && state.monthly_units < monthlyBudget) {
       if (Date.now() >= deadline) { state.stop_reason = 'time_budget'; break; }
       const allowance = Math.min(maxUnits - units, monthlyBudget - state.monthly_units);
-      const index = queue.findIndex(batch => !batch.id || batch.product_ids.length <= allowance);
+      const index = queue.findIndex(batch => !batch.id || scopeSize(batch) <= allowance);
       if (index < 0) { state.stop_reason = 'batch_reservation_budget'; break; }
       const batch = queue.splice(index, 1)[0];
       if (!batch.id) {
-        if (batch.product_ids.length > allowance) queue.unshift({
+        if (scopeSize(batch) > allowance) queue.unshift({
           product_ids: batch.product_ids.splice(allowance), query_ids: batch.query_ids?.splice(allowance),
-          cursor: null, rows: 0, seen: [], ...(batch.refresh ? { refresh: true } : {}) });
+          cursor: null, rows: 0, seen: [], ...(batch.refresh ? { refresh: true } : {}),
+          ...(batch.source_refresh ? { source_refresh: true } : {}) });
         batch.id = `batch-${state.next_batch++}`;
       }
       batch.query_ids ??= batch.product_ids.map(String);
-      const reserved = batch.product_ids.length;
+      const reserved = scopeSize(batch);
       requests++; state.monthly_requests++; units += reserved; state.monthly_units += reserved;
       state.batches[batch.id] = batch;
       if (!batch.refresh) for (const [i, id] of batch.product_ids.entries()) recordProgress(batch, i, {
@@ -376,6 +402,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
             id: `batch-${state.next_batch++}`, product_ids: batch.product_ids.slice(start, i ? undefined : middle),
             query_ids: batch.query_ids.slice(start, i ? undefined : middle), cursor: null, rows: 0, seen: [],
             ...(batch.refresh ? { refresh: true } : {}),
+            ...(batch.source_refresh ? { source_refresh: true } : {}),
           }));
           delete state.batches[batch.id];
           for (const child of children) {
@@ -434,6 +461,10 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         if (!batch.cursor) for (let i = 0; i < batch.product_ids.length; i++) {
           state.head_checks[`${batch.product_ids[i]}:${batch.query_ids[i]}`] = captured.toISOString();
         }
+        if (!batch.cursor) {
+          const checkedSources = batch.source_refresh ? batch.query_ids : rows.map(row => row.source_card_id);
+          for (const id of checkedSources) state.source_head_checks[id] = captured.toISOString();
+        }
         batch.rows += rows.length; batch.cursor = cursor;
         if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, {
           batch_id: cursor ? batch.id : null, checked_at: captured.toISOString(),
@@ -476,6 +507,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
         maxUnits, batchSize: Math.min(10, Math.max(1, Math.floor(maxUnits / 3))),
         preserveDailyBudget: process.env.GITHUB_EVENT_NAME === 'schedule',
+        refreshObservedSources: true,
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
         focus: process.env.EBAY_SALES_FOCUS && process.env.EBAY_SALES_FOCUS !== 'auto' ? process.env.EBAY_SALES_FOCUS :
           ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],

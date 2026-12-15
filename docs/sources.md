@@ -56,6 +56,8 @@ the additional December 15 validation responses: documented set and monthly
 MCP tape calls also failed, and the ungrouped monthly REST tape returned HTTP 500.
 Even MCP tool discovery was billed one unit, despite being metadata-only.
 No failed probe is counted as a sale or a resolved product.
+The zero-cost provider freshness response is retained too. Its eBay date spans
+Pokémon and One Piece together, not a certified Pokémon-only sales cutoff.
 
 Live date-filtered and whole-set requests returned HTTP 500, so they are not
 used as a shortcut to bulk coverage. The collector reads the provider's default
@@ -101,6 +103,12 @@ reaches a page containing only retained facts, or the provider exhausts the scop
 one already-known card cannot prematurely stop another card's catchup. Deferred
 refresh scopes are not cloned during cooldown. `last_head_query_at` and
 `products_head_queried_today` expose request coverage, not certified sale freshness.
+Refresh-focused CLI runs also read already-observed provider IDs independently
+of catalog aliases, prioritizing never-refreshed and older heads, then newer
+retained sale dates. Their separate scopes preserve historical cursors and native
+product progress, share the same quota, and never establish canonical matches.
+`observed_source_heads_queried_today` counts those source-identity head checks,
+including identities returned by a catalog first-page read, not complete products.
 Unread failed scopes remain discovery retries rather than being cloned into head
 refresh. New CLI scopes contain at most ten IDs (fewer under small budgets) so one
 unbilled 5xx reservation does not consume an entire normal pass before isolation

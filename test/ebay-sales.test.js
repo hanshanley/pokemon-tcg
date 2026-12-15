@@ -130,6 +130,68 @@ test('daily refresh rereads the public tape, deduplicates unchanged facts, and r
   assert.match(gunzipSync(readFileSync(join(dir, 'listings.csv.gz'))).toString(), /,"3","ebay",/);
 });
 
+test('observed provider IDs refresh independently of catalog identity and unfinished native cursors', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, { ...options(async () => page([sale('123', { title: 'Pikachu' })], 'old-history')),
+    maxRequests: 1 });
+  const before = readState(dir), prefix = readFileSync(join(dir, 'observations.jsonl.gz'));
+  const result = await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'base1-58'); assert.equal(params.cursor, null);
+    return page([sale('456', { title: 'Pikachu', sold_at: '2026-12-14T00:00:00' })]);
+  }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, maxUnits: 1, focus: 'refresh', refreshObservedSources: true });
+  const after = readState(dir);
+  assert.deepEqual(after.progress, before.progress);
+  assert.deepEqual(after.batches, before.batches);
+  assert.equal(after.query_ids?.[1], undefined);
+  assert.equal(result.latest_retained_sale_date, '2026-12-14');
+  assert.equal(result.observed_source_heads_queried_today, 1);
+  assert.equal(result.matched_catalog_products, 0);
+  assert.equal(result.products_queried, 1);
+  assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')).subarray(0, prefix.length), prefix);
+});
+
+test('provider refresh cursors retain their exact query scope across collection restarts', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, options(async () => page([sale()])));
+  await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'base1-58'); assert.equal(params.cursor, null);
+    return page([sale('456')], 'provider-head-next');
+  }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, maxUnits: 1, focus: 'refresh', refreshObservedSources: true });
+  const pending = Object.values(readState(dir).batches);
+  assert.equal(pending.length, 1);
+  assert.deepEqual(pending[0].product_ids, []);
+  assert.deepEqual(pending[0].query_ids, ['base1-58']);
+  const result = await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'base1-58'); assert.equal(params.cursor, 'provider-head-next');
+    return page([sale()]);
+  }), now: new Date('2026-12-16T14:00:00Z'), maxRequests: 1, maxUnits: 1, focus: 'backfill' });
+  assert.equal(result.pending_refresh_cursors, 0);
+  assert.equal(result.observations, 2);
+  assert.equal(result.observed_source_heads_queried_today, 0);
+});
+
+test('provider refresh scopes shrink to the allowance and preserve isolated failures without catalog progress', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, options(async () => page(Array.from({ length: 6 }, (_, i) =>
+    sale(String(100 + i), { tcg_card_id: `known-${i}` })))));
+  const before = readState(dir).progress;
+  await assert.rejects(collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'known-0,known-1');
+    return { status: 500 };
+  }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, maxUnits: 2, batchSize: 5, focus: 'refresh', refreshObservedSources: true }),
+  /No sales page succeeded/);
+  const failed = readState(dir), scopes = Object.values(failed.batches);
+  assert.equal(failed.monthly_units, 3);
+  assert.equal(scopes.length, 2);
+  assert.deepEqual(scopes.map(batch => batch.query_ids), [['known-0'], ['known-1']]);
+  assert.ok(scopes.every(batch => batch.source_refresh && batch.refresh && !batch.product_ids.length));
+  await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'known-0'); return page();
+  }), now: new Date('2026-12-15T15:00:00Z'), maxRequests: 1, maxUnits: 1, focus: 'backfill' });
+  assert.deepEqual(readState(dir).progress, before);
+  assert.equal(readState(dir).monthly_units, 4);
+});
+
 test('explicitly unmapped products do not block collection and are not falsely reported as zero sales', async t => {
   const dir = fixture(t);
   const result = await collectSales(dir, products, options(async params => params.ids === '1' ? {

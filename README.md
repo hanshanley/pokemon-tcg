@@ -139,6 +139,10 @@ card reaches a fully retained page or the provider ends the scope; the original
 history cursor is never replaced. The inventory includes `last_head_query_at`,
 which records a request rather than certifying current or complete source data.
 Manual workflow runs can select `focus=refresh` to test current reads directly.
+Refresh-focused CLI runs additionally query already-observed provider IDs even
+without a catalog alias. These separate, quota-bounded scopes do not overwrite
+native query progress or establish product matches; source-head request counts
+are exposed as `observed_source_heads_queried_today`.
 New CLI scopes use at most ten IDs and shrink for small unit budgets, leaving room
 to isolate upstream errors instead of spending the whole pass on one failed
 reservation. Existing larger cursor scopes retain their original inputs.
