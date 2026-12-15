@@ -207,6 +207,71 @@ test('an explicit queue date rejects malformed and future days before making his
   assert.equal(store.db.prepare('SELECT count(*) AS n FROM volume_jobs').get().n,0);
 });
 
+test('a new queue reuses intact native reads captured today while finishing an older queue', async t => {
+  const store = setup(t), captured = '2026-10-31T12:00:00.000Z';
+  await syncVolume(store, { queueDate: '2026-10-30', now: () => new Date(captured),
+    pause: async () => {}, log: () => {}, fetchHistory: async id => ({ status: 200,
+      body: id === 2 ? { count: 0 } : history({ sku: id, condition: id === 3 ? 'Unopened' : 'Near Mint' }) }) });
+  const state = await syncVolume(store, { now: () => new Date('2026-10-31T13:00:00Z'),
+    fetchHistory: async () => { throw Error('Fresh saved history must not be fetched again'); }, log: () => {} });
+  assert.equal(state.status, 'complete');
+  assert.equal(state.products_with_history, 2);
+  assert.equal(state.products_without_history, 1);
+  assert.equal(state.products_failed, 0);
+  const jobs = store.db.prepare('SELECT fetched_at,attempts FROM volume_jobs WHERE date_utc=?')
+    .all('2026-10-31');
+  assert.ok(jobs.every(job => job.fetched_at === captured && job.attempts === 0));
+  assert.equal(store.db.prepare('SELECT count(*) AS n FROM daily_volume').get().n, 60);
+  assert.equal(store.db.prepare('SELECT count(*) AS n FROM volume_jobs WHERE date_utc=? AND attempts=1')
+    .get('2026-10-30').n, 3);
+});
+
+test('history reuse rejects incomplete prices and windows that do not cover the new queue date', async t => {
+  const store = setup(t), calls = [];
+  await syncVolume(store, { queueDate: '2026-10-30', now: () => new Date('2026-10-31T12:00:00Z'),
+    pause: async () => {}, log: () => {}, fetchHistory: async id => {
+      const body = history({ sku: id });
+      if (id === 1) for (const bucket of body.result[0].buckets) {
+        bucket.bucketStartDate = new Date(Date.parse(bucket.bucketStartDate) - 86400000).toISOString().slice(0, 10);
+      }
+      return { status: 200, body: id === 2 ? { count: 0 } : body };
+    } });
+  store.db.prepare('DELETE FROM daily_sale_prices WHERE product_id=3 AND date_source=?').run('2026-10-31');
+  const state = await syncVolume(store, { now: () => new Date('2026-10-31T13:00:00Z'),
+    pause: async () => {}, log: () => {}, fetchHistory: async id => {
+      calls.push(id); return { status: 200, body: history({ sku: id }) };
+    } });
+  assert.deepEqual(calls, [1, 3]);
+  assert.equal(state.status, 'complete');
+  assert.equal(store.db.prepare('SELECT fetched_at FROM volume_jobs WHERE date_utc=? AND product_id=2')
+    .get('2026-10-31').fetched_at, '2026-10-31T12:00:00.000Z');
+});
+
+test('history reuse never borrows closed exports, stale or future checks, or failed jobs', async t => {
+  for (const exported of [false, true]) await t.test(exported ? 'closed export' : 'invalid native provenance', async t => {
+    const store = setup(t), calls = [];
+    await syncVolume(store, { queueDate: '2026-10-30', now: () => new Date('2026-10-31T12:00:00Z'),
+      pause: async () => {}, log: () => {}, fetchHistory: async id => ({ status: 200,
+        body: id === 2 ? { count: 0 } : history({ sku: id }) }) });
+    if (exported) store.db.exec("INSERT INTO volume_export_days VALUES ('2026-10-30','2026-10-29')");
+    else {
+      for (const [id, stamp] of [[1, '2026-10-30T12:00:00.000Z'], [3, '2026-10-31T14:00:00.000Z']]) {
+        store.db.prepare('UPDATE volume_jobs SET fetched_at=? WHERE product_id=?').run(stamp, id);
+        store.db.prepare('UPDATE price_checks SET checked_at=? WHERE product_id=?').run(stamp, id);
+        store.db.prepare('UPDATE daily_volume SET last_seen=? WHERE product_id=?').run(stamp, id);
+        store.db.prepare('UPDATE daily_sale_prices SET observed_at=? WHERE product_id=?').run(stamp, id);
+      }
+      store.db.exec("UPDATE volume_jobs SET status='failed' WHERE product_id=2");
+    }
+    const state = await syncVolume(store, { now: () => new Date('2026-10-31T13:00:00Z'),
+      pause: async () => {}, log: () => {}, fetchHistory: async id => {
+        calls.push(id); return { status: 200, body: id === 2 ? { count: 0 } : history({ sku: id }) };
+      } });
+    assert.deepEqual(calls, [1, 2, 3]);
+    assert.equal(state.status, 'complete');
+  });
+});
+
 test('same-day catalog changes queue new products and exclude retired jobs without deleting sales history', async t => {
   const store = setup(t), calls = [];
   const options = { now: () => new Date('2026-10-31T12:00:00Z'), pause: async () => {}, log: () => {},

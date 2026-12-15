@@ -165,6 +165,29 @@ test('monthly allowance is persistent across reruns and new months do not discar
   assert.equal(result.monthly_requests, 1); assert.equal(result.observations, 1);
 });
 
+test('scheduled passes spread the remaining quota across future days and reserve a sales read before metadata', async t => {
+  const dir = fixture(t), catalog = Array.from({ length: 20 }, (_, i) => ({ ...products[0], product_id: i + 1000 }));
+  await collectSales(dir, catalog, { ...options(async () => page()), maxRequests: 1 });
+  const state = readState(dir); state.monthly_units = 1770;
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  let calls = 0;
+  const result = await collectSales(dir, catalog, { ...options(async () => { calls++; return page(); }),
+    now: new Date('2026-12-29T14:00:00Z'), preserveDailyBudget: true });
+  assert.equal(calls, 10);
+  assert.equal(result.last_run_unit_budget, 10);
+  assert.equal(result.monthly_reserved_units, 1780);
+  const low = readState(dir); low.monthly_units = 1799;
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(low));
+  calls = 0;
+  await collectSales(dir, [...catalog, { ...products[2], set_name: 'SV4K: Ancient Roar' }], {
+    ...options(async () => { calls++; return page(); }), now: new Date('2026-12-30T14:00:00Z'),
+    preserveDailyBudget: true, identityRequests: 5,
+    readIdentities: async () => { throw Error('Metadata cannot consume the last reserved sales unit'); },
+  });
+  assert.equal(calls, 1);
+  assert.equal(readState(dir).monthly_units, 1800);
+});
+
 test('denials, gateway errors, malformed records, and repeated cursors stop without retrying or losing saved rows', async t => {
   for (const response of [{ status: 403 }, { status: 503 },
     page([sale('123', { price_usd: -1 })]), page([], 'same')]) {
@@ -204,11 +227,14 @@ test('batches retain more than 50 rows and reconcile observed charges instead of
 test('backfill reserves the full daily budget for a saved scope instead of starving behind metadata and new products', async t => {
   const dir = fixture(t), catalog = Array.from({ length: 50 }, (_, i) => ({ ...products[0], product_id: i + 1000 }));
   await collectSales(dir, catalog, { ...options(async () => page([sale()], 'saved-scope')), batchSize: 50, maxRequests: 1 });
+  const state = readState(dir); state.monthly_units = 1710;
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
   let calls = 0;
   await collectSales(dir, [...catalog, { ...products[2], set_name: 'SV4K: Ancient Roar' }], {
     ...options(async params => {
       calls++; assert.equal(params.cursor, 'saved-scope'); assert.equal(params.ids.split(',').length, 50); return page();
     }), batchSize: 50, maxUnits: 50, maxRequests: 10, focus: 'backfill', identityRequests: 5,
+    now: new Date('2026-12-29T14:00:00Z'), preserveDailyBudget: true,
     readIdentities: async () => { throw Error('metadata must yield to the existing scope'); },
   });
   assert.equal(calls, 1);

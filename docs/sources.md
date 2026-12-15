@@ -48,6 +48,15 @@ is 50 units and at most 50 requests per day. A discovery mode reads new batches
 without discarding outstanding pagination. Attribution is preserved; no CC BY
 license is asserted.
 
+Scheduled passes lower that ceiling to spread the remaining allowance over the
+remaining UTC days, reserving sales capacity before metadata and retaining room
+for existing backfill scopes without exhausting every future day's allowance.
+The [source probe receipts](../reports/ebay-sales/source-probes.jsonl.gz) retain
+the additional December 15 validation responses: documented set and monthly
+MCP tape calls also failed, and the ungrouped monthly REST tape returned HTTP 500.
+Even MCP tool discovery was billed one unit, despite being metadata-only.
+No failed probe is counted as a sale or a resolved product.
+
 Live date-filtered and whole-set requests returned HTTP 500, so they are not
 used as a shortcut to bulk coverage. The collector reads the provider's default
 public tape and preserves opaque cursors. Hidden outliers/exclusions, a changing

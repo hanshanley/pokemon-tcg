@@ -159,6 +159,7 @@ export function salesReports(directory, products, state, observations) {
     latest_retained_sale_date: enriched.map(row => row.sold_date).sort().at(-1) ?? null,
     quota_month: state.month, monthly_requests: state.monthly_requests,
     monthly_reserved_units: state.monthly_units, monthly_unit_cap: monthlyBudget,
+    last_run_unit_budget: state.last_run_unit_budget ?? null,
     stop_reason: state.stop_reason, marketplace_completeness: 'partial_provider_records',
     source_timezone: 'Not reported; source_sold_at is preserved without assuming UTC.',
     notes: ['All current English/Japanese catalog IDs, including sealed, trainer and energy products, are queued; source support is not guaranteed.',
@@ -173,7 +174,8 @@ export function salesReports(directory, products, state, observations) {
       'This archive is separate from Jsonify and TCGplayer; overlapping records must not be added together.'],
     attribution: 'Data: SilphCo Analytics, https://silphcoanalytics.xyz/terms',
     downloads: ['observations.csv.gz', 'listings.csv.gz', 'daily.csv', 'catalog-coverage.csv.gz', 'observations.jsonl.gz',
-      'query-identities.csv.gz', 'state.json', ...(existsSync(join(directory, 'identity-observations.jsonl.gz')) ? ['identity-observations.jsonl.gz'] : [])] };
+      'query-identities.csv.gz', 'state.json', ...(existsSync(join(directory, 'identity-observations.jsonl.gz')) ? ['identity-observations.jsonl.gz'] : []),
+      ...(existsSync(join(directory, 'source-probes.jsonl.gz')) ? ['source-probes.jsonl.gz'] : [])] };
   writeFileSync(join(directory, 'observations.csv.gz'), gzipSync(csv(enriched, observationFields)));
   writeFileSync(join(directory, 'listings.csv.gz'), gzipSync(csv(listings, observationFields)));
   writeFileSync(join(directory, 'daily.csv'), csv([...days].map(([sold_date, distinct_listing_dates]) =>
@@ -189,7 +191,8 @@ export function salesReports(directory, products, state, observations) {
 }
 
 export async function collectSales(directory, products, { maxRequests = 50, maxUnits = 50, batchSize = 50,
-  identityRequests = 0, readIdentities, mode = 'balanced', focus = 'discovery', now = new Date(), read = requestSales,
+  identityRequests = 0, readIdentities, mode = 'balanced', focus = 'discovery', preserveDailyBudget = false,
+  now = new Date(), read = requestSales,
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   if (!Number.isSafeInteger(maxRequests) || maxRequests < 1 || maxRequests > 500 ||
       !Number.isSafeInteger(maxUnits) || maxUnits < 1 || maxUnits > monthlyBudget ||
@@ -236,6 +239,17 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   if (state.month !== now.toISOString().slice(0, 7)) {
     state.month = now.toISOString().slice(0, 7); state.monthly_requests = 0; state.monthly_units = 0;
   }
+  if (preserveDailyBudget) {
+    const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate() - now.getUTCDate() + 1;
+    const remaining = Math.max(0, monthlyBudget - state.monthly_units);
+    const reservedScope = mode === 'balanced' && focus === 'backfill' ? Math.max(0,
+      ...Object.values(state.batches).filter(batch =>
+        (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) &&
+        batch.product_ids.length <= maxUnits && batch.product_ids.length <= remaining - (days - 1))
+        .map(batch => batch.product_ids.length)) : 0;
+    maxUnits = Math.min(maxUnits, remaining, Math.max(reservedScope, 1, Math.floor(remaining / days)));
+  }
+  state.last_run_unit_budget = maxUnits;
   const observations = existsSync(archivePath) ? gunzipSync(readFileSync(archivePath)).toString('utf8')
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
   const hash = row => createHash('sha256').update(JSON.stringify(Object.fromEntries(
@@ -253,12 +267,13 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     ...Object.values(state.batches).filter(batch =>
       (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) && batch.product_ids.length <= available)
       .map(batch => batch.product_ids.length)) : 0;
+  const salesReservation = Math.max(backfillReservation, Number(preserveDailyBudget && maxUnits > 0));
   let identityFailure;
   if (identityRequests && state.monthly_units < monthlyBudget) {
     try {
       await discoverQueryIdentities(directory, products, state, {
-        maxRequests: Math.min(identityRequests, maxRequests - Number(backfillReservation > 0)),
-        maxUnits: maxUnits - backfillReservation,
+        maxRequests: Math.min(identityRequests, maxRequests - Number(salesReservation > 0)),
+        maxUnits: maxUnits - salesReservation,
         now, read: readIdentities, wait, deadline, checkpoint: () => saveJson(statePath, state),
       });
     } catch (error) {
@@ -460,6 +475,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(JSON.stringify(await collectSales(resolve('reports/ebay-sales'), products,
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
         maxUnits, batchSize: Math.min(10, Math.max(1, Math.floor(maxUnits / 3))),
+        preserveDailyBudget: process.env.GITHUB_EVENT_NAME === 'schedule',
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
         focus: process.env.EBAY_SALES_FOCUS && process.env.EBAY_SALES_FOCUS !== 'auto' ? process.env.EBAY_SALES_FOCUS :
           ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],

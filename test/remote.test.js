@@ -55,7 +55,9 @@ test('continuations validate budgets and cannot run after publication-only or un
   for (const budget of [0, 1, 12]) validate(budget);
   for (const budget of [-1, 13, 'bad', '1; exit 0']) assert.throws(() => validate(budget));
   const planning = workflow.match(/- name: Plan a bounded continuation[\s\S]*?  continue:/)[0];
-  assert.match(planning, /!inputs\.republish && needs\.first\.result == 'success' && needs\.third\.result == 'success'/);
+  assert.match(planning, /!inputs\.republish &&\s*needs\.first\.result == 'success'/);
+  assert.match(planning, /needs\.second\.result == 'success'[\s\S]*needs\.second\.result == 'skipped' && needs\.first\.outputs\.status == 'complete'/);
+  assert.match(planning, /needs\.third\.result == 'success'[\s\S]*needs\.third\.result == 'skipped'[\s\S]*needs\.second\.outputs\.status == 'complete'/);
   const continuation = workflow.split('  continue:')[1];
   assert.match(continuation, /needs\.verify\.outputs\.next != '' && needs\.verify\.outputs\.next != 'stop'/);
   assert.match(continuation, /sleep 300/);
@@ -70,7 +72,8 @@ test('health verification refetches racing publications but still fails persiste
   for (const [command, body] of Object.entries({
     git: 'exit 0', gh: 'exit 0', gzip: 'exit 0',
     sleep: 'echo wait >> "$RUNNER_TEMP/waits"',
-    node: `count=0
+    node: `if [[ "$2" == "--sample-health" ]]; then exit 0; fi
+      count=0
       if [[ -f "$RUNNER_TEMP/count" ]]; then read -r count < "$RUNNER_TEMP/count"; fi
       count=$((count + 1))
       echo "$count" > "$RUNNER_TEMP/count"

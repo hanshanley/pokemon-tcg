@@ -151,6 +151,29 @@ export async function syncVolume(store, {
     (date_utc,started_at,updated_at,status) VALUES (?,?,?,'paused')`).run(date, started, started);
   store.db.prepare(`INSERT OR IGNORE INTO volume_jobs (date_utc,product_id)
     SELECT ?,product_id FROM catalog_products WHERE is_current=1`).run(date);
+  const reused = store.db.prepare(`WITH reusable AS (
+    SELECT old.product_id,old.status,old.fetched_at,old.buckets
+    FROM volume_jobs old JOIN price_checks p USING(product_id)
+    JOIN volume_jobs target ON target.product_id=old.product_id AND target.date_utc=?
+    JOIN catalog_products c ON c.product_id=old.product_id AND c.is_current=1
+    WHERE old.date_utc<target.date_utc AND old.status IN ('success','empty')
+      AND target.status='pending' AND target.attempts=0 AND target.fetched_at IS NULL
+      AND p.checked_at=old.fetched_at
+      AND julianday(old.fetched_at)>=julianday(?) AND julianday(old.fetched_at)<=julianday(?)
+      AND NOT EXISTS (SELECT 1 FROM volume_export_days e WHERE e.date_utc=old.date_utc)
+      AND old.buckets=(SELECT count(*) FROM daily_volume v
+        WHERE v.product_id=old.product_id AND v.last_seen=old.fetched_at)
+      AND old.buckets=(SELECT count(*) FROM daily_sale_prices v
+        WHERE v.product_id=old.product_id AND v.observed_at=old.fetched_at)
+      AND ((old.status='empty' AND old.buckets=0) OR
+        (old.status='success' AND old.buckets>0 AND old.buckets%30=0 AND EXISTS
+          (SELECT 1 FROM daily_volume v WHERE v.product_id=old.product_id
+            AND v.date_source=target.date_utc AND v.last_seen=old.fetched_at)))
+    ) UPDATE volume_jobs AS target SET status=reusable.status,fetched_at=reusable.fetched_at,
+      buckets=reusable.buckets,warning=''
+    FROM reusable WHERE target.date_utc=? AND target.product_id=reusable.product_id`)
+    .run(date, `${date}T00:00:00.000Z`, started, date).changes;
+  if (reused) log(`Reused ${reused} intact native histories captured since ${date}; original observation timestamps retained.`);
   store.db.prepare(`UPDATE volume_jobs SET status='pending',attempts=0,warning=''
     WHERE date_utc=? AND status='success'
       AND product_id IN (SELECT product_id FROM catalog_products WHERE is_current=1)

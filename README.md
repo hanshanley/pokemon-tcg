@@ -146,6 +146,9 @@ reservation. Existing larger cursor scopes retain their original inputs.
 The job batches up to 50 catalog IDs per request, with up to 50 rows per resolved
 card. It defaults to 50 API units and at most 50 requests daily, persisting exact
 batch scopes, cursors and a conservative 1,800-unit project-wide monthly cap.
+Scheduled runs divide remaining units across the remaining UTC days, reserving
+sales capacity before metadata. Backfill can retain its original larger scope
+only while leaving at least one unit per future day. Manual ceilings stay explicit.
 Each batch's maximum charge is reserved before the request; only an explicit
 `X-Quota-Cost` can release unused reservation. A missing cost header keeps the
 full reservation. Existing single-card cursors and charged requests migrate
@@ -256,6 +259,9 @@ The [daily volume workflow](.github/workflows/daily-volume.yml) runs at
 **2,000 requests per pass**, on
 GitHub-hosted runners. An incomplete sweep resumes its saved queue; a complete
 sweep is skipped only if the source catalog build is unchanged.
+When a backlog crosses midnight, intact native reads captured on the new UTC day
+can satisfy that day's new queue without another request. Their original check
+times remain unchanged; stale, incomplete and closed-export checks cannot be reused.
 Verified progress can schedule another bounded run after a five-minute cooldown,
 up to 12 continuations, without relying on punctual GitHub schedules. Errors,
 no progress, or completion stop the chain; the request cap never increases.
