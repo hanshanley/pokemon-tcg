@@ -74,7 +74,7 @@ The two datasets are never added together.
 | 6 | Charizard | 1,021 | 720 |
 | 7 | Mew | 879 | 591 |
 | 8 | Mimikyu | 817 | 410 |
-| 9 | Exeggutor | 724 | 268 |
+| 9 | Exeggutor | 723 | 267 |
 | 10 | Snorlax | 720 | 451 |
 
 <!-- END POKEMON LEADERBOARD -->
