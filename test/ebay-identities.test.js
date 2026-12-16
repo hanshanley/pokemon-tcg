@@ -159,18 +159,35 @@ test('set traversal alternates old/new groups and prioritizes activity hints wit
     products[0], { ...products[0], product_id: 21, group_id: 8, set_name: 'MID: Middle Set' },
     { ...products[1], product_id: 31, group_id: 9, set_name: 'NEW: New Set' },
   ];
-  const queries = [];
+  const queries = [], scopes = [];
   const result = await collectSales(dir, catalog, { ...options, identityRequests: 2,
     readIdentities: async params => {
       queries.push(params.q);
       return search(params, params.q === 'New Set' ? [{ ...identities[1], tcg_card_id: 'NEW-2', set_id: 'new', set_name: 'New Set' }] :
         [{ ...identities[0], price: 2 }]);
     },
-    read: async params => { assert.equal(params.ids, 'SV4K-1,NEW-2,21'); return sales([]); },
+    read: async params => { scopes.push(params.ids); return sales([]); },
   });
   assert.deepEqual(queries, ['New Set', 'Ancient Roar']);
+  assert.deepEqual(scopes, ['SV4K-1,NEW-2', '21']);
   assert.equal(result.verified_query_aliases, 2);
   assert.equal(result.observations, 0);
+});
+
+test('metadata-only aliases cannot crowd out unaliased sealed products', async t => {
+  const catalog = Array.from({ length: 4 }, (_, i) => ({ ...products[0],
+    product_id: 11 + i, number: `00${i + 1}/066` }));
+  catalog.push({ product_id: 100, category_id: 3, group_id: 10,
+    name: 'Some Set Booster Box', set_name: 'Some Set', number: '' });
+  const scopes = [];
+  await collectSales(fixture(t), catalog, { ...options, batchSize: 1,
+    maxRequests: 3, identityRequests: 1,
+    readIdentities: async params => search(params, Array.from({ length: 4 }, (_, i) => ({
+      ...identities[0], tcg_card_id: `SV4K-${i + 1}`, card_number: String(i + 1), price: 1,
+    }))),
+    read: async params => { scopes.push(params.ids); return sales([]); },
+  });
+  assert.deepEqual(scopes, ['SV4K-1', '100']);
 });
 
 test('lost identity provenance stops acquisition rather than silently reusing unbacked aliases', async t => {

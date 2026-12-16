@@ -327,10 +327,16 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       delete discoveryProgress[product.product_id];
     }
   }
-  const fresh = makeBatches(catalogQueue(products, discoveryProgress).sort((a, b) =>
+  const candidates = catalogQueue(products, discoveryProgress);
+  const aliases = makeBatches(candidates.filter(product => state.query_ids?.[product.product_id]).sort((a, b) =>
     Number(Boolean(state.query_ids?.[b.product_id]?.has_reported_market_data)) -
-      Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data)) ||
-    Number(Boolean(state.query_ids?.[b.product_id])) - Number(Boolean(state.query_ids?.[a.product_id]))));
+      Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data))));
+  const native = makeBatches(candidates.filter(product => !state.query_ids?.[product.product_id]));
+  const fresh = [];
+  for (let i = 0; i < Math.max(aliases.length, native.length); i++) {
+    if (aliases[i]) fresh.push(aliases[i]);
+    if (native[i]) fresh.push(native[i]);
+  }
   const freshTargets = new Set(fresh.flatMap(batch => batch.product_ids));
   const refresh = makeBatches(products.filter(p => state.progress[p.product_id] &&
     !freshTargets.has(p.product_id) &&
