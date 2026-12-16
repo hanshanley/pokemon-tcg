@@ -146,7 +146,7 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
   while (true) {
     if (browse) {
       if (!keyed) {
-        const pageHash = stableHash(normalizeSample(current.rows, now));
+        const pageHash = createHash('sha256').update(JSON.stringify(current.rows)).digest('hex');
         if (pages.has(pageHash)) throw new Error('Repeated public browse page.');
         pages.add(pageHash);
       }

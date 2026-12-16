@@ -163,6 +163,11 @@ test('unkeyed browse pages preserve unknown capture times and cache independentl
     [parsed], undefined, new Date('2026-11-22T13:00:00Z')), parsed);
   assert.throws(() => parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
     rows: [uncaptured], has_more: false, oversized_rows: [] }), [], undefined, now), /Repeated public browse page/);
+  const distinctSourceRows = parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
+    rows: [{ ...uncaptured, listing_title: 'Different source listing label' }], has_more: false,
+    oversized_rows: [] }), [], undefined, now);
+  assert.equal(distinctSourceRows.rows.length, 2);
+  assert.equal(distinctSourceRows.rows[1].listing_title, undefined);
   assert.throws(() => normalizeSample([uncaptured]));
   assert.throws(() => normalizeSample([{ ...uncaptured, sold_date: '2026-11-22' }], now));
 });
