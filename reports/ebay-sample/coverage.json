@@ -20,12 +20,12 @@
     "row_keys_provided": false
   },
   "product_coverage": {
-    "catalog_products": 64182,
-    "catalog_source_build": "2026-12-15T20:10:36+0000",
+    "catalog_products": 64184,
+    "catalog_source_build": "2026-12-16T20:06:25+0000",
     "catalog_status": "downloaded",
     "observed_card_grade_labels": 20,
     "observed_catalog_products": 20,
-    "products_without_observations": 64162,
+    "products_without_observations": 64164,
     "matched_listing_dates": 3454,
     "unmatched_listing_dates": 0,
     "marketplace_completeness": "partial_provider_searches",
