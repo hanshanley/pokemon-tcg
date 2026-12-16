@@ -504,3 +504,38 @@ test('a provider outage stops after three failed scopes without dropping any spl
   assert.equal(recovered.failed_batches, 0);
   assert.equal(recovered.observations, 5);
 });
+
+test('failed coded queries can read native IDs without replacing their saved query scope', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await assert.rejects(collectSales(dir, single, options(async () => { throw Error('Interrupted'); })));
+  const state = readState(dir), original = Object.values(state.batches)[0];
+  original.query_ids = ['coded-1']; state.progress[1].query_id = 'coded-1';
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  const calls = [];
+  const result = await collectSales(dir, single, { ...options(async params => {
+    calls.push(params.ids);
+    return params.ids === 'coded-1' ? { status: 500 } : page([sale()]);
+  }), mode: 'discover', maxUnits: 2 });
+  assert.deepEqual(calls, ['coded-1', '1']);
+  assert.equal(result.observations, 1);
+  assert.equal(result.source_errors_in_last_run, 1);
+  assert.equal(result.monthly_reserved_units, 3);
+  assert.equal(readState(dir).progress[1].query_id, 'coded-1');
+  assert.deepEqual(readState(dir).batches[original.id].query_ids, ['coded-1']);
+});
+
+test('native fallback failures do not recurse or claim successful sales coverage', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await assert.rejects(collectSales(dir, single, options(async () => { throw Error('Interrupted'); })));
+  const state = readState(dir);
+  Object.values(state.batches)[0].query_ids = ['coded-1'];
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  const calls = [];
+  await assert.rejects(collectSales(dir, single, { ...options(async params => {
+    calls.push(params.ids); return { status: 503 };
+  }), mode: 'discover', maxUnits: 2 }), /No sales page succeeded/);
+  assert.deepEqual(calls, ['coded-1', '1']);
+  assert.equal(readState(dir).last_successful_sales_read_at, undefined);
+  assert.ok(Object.values(readState(dir).batches).every(batch => batch.retry_after));
+  assert.equal(readArchive(dir), '');
+});

@@ -292,6 +292,8 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     }
   }
   const allBatches = Object.values(state.batches);
+  const nativeFallbackInputs = new Set(allBatches.filter(batch => batch.native_fallback)
+    .flatMap(batch => batch.product_ids));
   const pending = allBatches.filter(batch => !batch.retry_after || Date.parse(batch.retry_after) <= now.getTime());
   const activeInputs = new Set(allBatches.flatMap(batch => batch.product_ids.map((id, i) =>
     `${id}:${batch.query_ids?.[i] ?? id}`)));
@@ -420,6 +422,19 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           batch.error_status = response.status;
           batch.retry_after = new Date(now.getTime() + 6 * 3600000).toISOString();
           if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, { status: 'source_error_retry_pending' });
+        }
+        if (!batch.cursor && !batch.rows) {
+          const nativeIds = batch.product_ids.filter((id, i) => batch.query_ids[i] !== String(id) &&
+            !nativeFallbackInputs.has(id) &&
+            (state.head_checks[`${id}:${id}`] ?? '').slice(0, 10) < now.toISOString().slice(0, 10));
+          if (nativeIds.length) {
+            const fallback = { id: `batch-${state.next_batch++}`, product_ids: nativeIds,
+              query_ids: nativeIds.map(String), refresh: true, native_fallback: true,
+              cursor: null, rows: 0, seen: [] };
+            state.batches[fallback.id] = fallback;
+            for (const id of nativeIds) nativeFallbackInputs.add(id);
+            queue.unshift(fallback);
+          }
         }
         saveJson(statePath, state);
         if (consecutiveErrors >= 3) throw new Error('Three consecutive sales scopes failed upstream; pending work was retained.');
