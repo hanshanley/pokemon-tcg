@@ -335,6 +335,11 @@ the eBay site or the full commercial dataset. Live-page observations identify
 the provider revision and a SHA-256 hash of the retained factual rows.
 Repeated listing/date pairs are counted once. Best Offers may show asking
 prices, so no daily revenue is reported.
+Revision 34 omitted source capture timestamps and row keys. Untimestamped rows
+retain a separate retrieval time and leave `captured_at` null; source freshness
+is explicitly unknown. Unkeyed pagination still verifies the revision, complete
+row count, distinct cursors and nonrepeating pages. Retrieval times are excluded
+from publication hashes and factual deduplication.
 
 **Sample needed from a provider, not the project owner:** Request the latest
 closed source day. An overlapping day from November 11–17, 2026 would support

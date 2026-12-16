@@ -149,6 +149,60 @@ test('public browsing follows every cursor from one revision and verifies the en
   assert.match(parsed.revision, /^jsonify-page:27:[a-f0-9]{64}$/);
 });
 
+test('unkeyed browse pages preserve unknown capture times and cache independently of retrieval time', () => {
+  const { captured_at, ...uncaptured } = row;
+  const now = new Date('2026-11-21T13:00:00Z');
+  const initial = page([uncaptured], { data_access: 'browse', row_count: 2, has_more: true, next_cursor: 'next' });
+  const parsed = parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
+    rows: [{ ...uncaptured, item_url: 'https://www.ebay.com/itm/456' }], has_more: false, oversized_rows: [] }), [], undefined, now);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.capture_timestamps_complete, false);
+  assert.equal(parsed.rows[0].captured_at, null);
+  assert.equal(parsed.rows[0].retrieved_at, now.toISOString());
+  assert.equal(parsePublicSample(initial, () => { throw new Error('Cached publication was refetched'); },
+    [parsed], undefined, new Date('2026-11-22T13:00:00Z')), parsed);
+  assert.throws(() => parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
+    rows: [uncaptured], has_more: false, oversized_rows: [] }), [], undefined, now), /Repeated public browse page/);
+  assert.throws(() => normalizeSample([uncaptured]));
+  assert.throws(() => normalizeSample([{ ...uncaptured, sold_date: '2026-11-22' }], now));
+});
+
+test('untimestamped publications retain older captures without claiming retrieval is source freshness', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const { captured_at, ...uncaptured } = row, sha = '1'.repeat(40);
+  const read = endpoint => endpoint.includes('/commits?') ? [{ sha }] : {
+    encoding: 'base64', content: Buffer.from(JSON.stringify([row])).toString('base64'),
+  };
+  let revision = 27;
+  const readPage = () => page([uncaptured], { data_access: 'browse', row_count: 1, revision });
+  let c = updateSample(dir, read, new Date('2026-11-21T13:00:00Z'), readPage);
+  assert.equal(c.freshness, 'unknown');
+  assert.equal(c.last_capture_at, '2026-11-19T09:00:00.000Z');
+  assert.equal(c.sample_rows, 2);
+  revision++;
+  c = updateSample(dir, read, new Date('2026-11-22T13:00:00Z'), readPage);
+  assert.equal(c.sample_rows, 2);
+  assert.equal(c.freshness, 'unknown');
+  assert.equal(c.last_capture_at, '2026-11-19T09:00:00.000Z');
+  assert.match(readFileSync(join(dir, 'observations.csv'), 'utf8'), /retrieved_at/);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'samples.json')))[1].rows[0].captured_at, null);
+});
+
+test('a source with no capture timestamps can retain factual rows with explicitly unknown freshness', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const { captured_at, ...uncaptured } = row, sha = '1'.repeat(40);
+  const read = endpoint => endpoint.includes('/commits?') ? [{ sha }] : {
+    encoding: 'base64', content: Buffer.from(JSON.stringify([uncaptured])).toString('base64'),
+  };
+  const c = updateSample(dir, read, new Date('2026-11-21T13:00:00Z'),
+    () => page([uncaptured], { data_access: 'browse', row_count: 1 }));
+  assert.equal(c.last_capture_at, null);
+  assert.equal(c.freshness, 'unknown');
+  assert.equal(c.sample_rows, 1);
+});
+
 test('public browsing rejects missing rows, repeated keys or cursors and changed publications', () => {
   const first = { ...row, row_key: 'first' };
   const second = { ...row, row_key: 'second' };

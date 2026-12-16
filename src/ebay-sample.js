@@ -19,7 +19,7 @@ const priceBases = new Set([
 ]);
 const fields = ['item_id', 'sold_date', 'card', 'grade', 'condition', 'listing_format',
   'currency', 'displayed_price_usd', 'shipping_cost_usd', 'price_basis',
-  'best_offer_accepted', 'captured_at', 'item_url'];
+  'best_offer_accepted', 'captured_at', 'retrieved_at', 'item_url'];
 
 function isDate(value) {
   const time = Date.parse(value);
@@ -27,16 +27,17 @@ function isDate(value) {
     new Date(time).toISOString().slice(0, 10) === value;
 }
 
-export function normalizeSample(payload) {
+export function normalizeSample(payload, retrievedAt) {
   if (!Array.isArray(payload) || !payload.length || payload.length > 50) {
     throw new Error('Expected 1–50 rows in the public listing sample.');
   }
   return payload.map(row => {
     const item = /^https:\/\/www\.ebay\.com\/itm\/(\d+)$/.exec(row?.item_url);
-    const capture = row && Date.parse(row.captured_at);
+    const missingCapture = row?.captured_at == null;
+    const capture = row && Date.parse(missingCapture ? retrievedAt?.toISOString() : row.captured_at);
     const quantity = value => value == null || Number.isFinite(value) && value >= 0;
     if (!item || !isDate(row.sold_date) || !Number.isFinite(capture) ||
-        !/(?:Z|[+-]\d{2}:\d{2})$/.test(row.captured_at) ||
+        !missingCapture && !/(?:Z|[+-]\d{2}:\d{2})$/.test(row.captured_at) ||
         row.sold_date > new Date(capture).toISOString().slice(0, 10) ||
         !['card','grade','condition','listing_format'].every(key => typeof row[key] === 'string') ||
         !row.card.trim() || row.currency !== 'USD' || !priceBases.has(row.price_basis) ||
@@ -49,7 +50,8 @@ export function normalizeSample(payload) {
       condition: row.condition, listing_format: row.listing_format, currency: row.currency,
       displayed_price_usd: row.sold_price ?? null, shipping_cost_usd: row.shipping_cost ?? null,
       price_basis: row.price_basis, best_offer_accepted: row.best_offer_accepted,
-      captured_at: new Date(capture).toISOString(), item_url: item[0],
+      captured_at: missingCapture ? null : new Date(capture).toISOString(),
+      ...(missingCapture ? { retrieved_at: retrievedAt.toISOString() } : {}), item_url: item[0],
     };
   });
 }
@@ -60,7 +62,7 @@ export function summarizeSamples(samples) {
     for (const row of rows) {
       const key = `${row.item_id}:${row.sold_date}`;
       const old = identities.get(key);
-      if (!old || old.captured_at <= row.captured_at) identities.set(key, { ...row, revision });
+      if (!old || (old.captured_at ?? old.retrieved_at) <= (row.captured_at ?? row.retrieved_at)) identities.set(key, { ...row, revision });
     }
   }
   const listings = [...identities.values()].sort((a,b) =>
@@ -105,7 +107,7 @@ function publicRows(cursor, revision) {
 }
 
 export function parsePublicSample(html, readRows = publicRows, retained = [],
-  wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)) {
+  wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), now = new Date()) {
   const payloads = [...html.matchAll(/<script\b[^>]*\bdata-directory-rows\b[^>]*>([\s\S]*?)<\/script>/g)]
     .map(match => JSON.parse(match[1])).filter(payload => payload.table === 'listings');
   const payload = payloads[0];
@@ -116,29 +118,37 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
       !Array.isArray(payload.oversized_rows) || payload.oversized_rows.length) {
     throw new Error('Expected one complete public listings sample on the Jsonify page.');
   }
-  const rows = normalizeSample(payload.rows);
+  const rows = normalizeSample(payload.rows, now);
   const browse = payload.data_access === 'browse';
+  const stableHash = value => createHash('sha256').update(JSON.stringify(value.map(({ retrieved_at, ...row }) => row))).digest('hex');
   let firstPageHash;
   if (browse) {
     if (!Number.isSafeInteger(payload.row_count) || payload.row_count < rows.length ||
         payload.row_count > 50 * maxPublicPages) {
       throw new Error('Invalid public browse row count or request limit.');
     }
-    firstPageHash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+    firstPageHash = stableHash(rows);
     const cached = retained.find(sample => sample.scope === 'public-browse' &&
       sample.source_rows === payload.row_count && sample.first_page_hash === firstPageHash &&
       sample.revision.startsWith(`jsonify-page:${payload.revision}:`));
     if (cached) return cached;
   }
-  const cursors = new Set(), keys = new Set();
+  const cursors = new Set(), keys = new Set(), pages = new Set();
+  const keyed = payload.rows.some(row => row.row_key !== undefined);
   let current = payload, requests = 1;
   while (true) {
     if (browse) {
+      if (!keyed) {
+        const pageHash = stableHash(normalizeSample(current.rows, now));
+        if (pages.has(pageHash)) throw new Error('Repeated public browse page.');
+        pages.add(pageHash);
+      }
       for (const row of current.rows) {
-        if (typeof row.row_key !== 'string' || !row.row_key.trim() || keys.has(row.row_key)) {
+        if (keyed && (typeof row.row_key !== 'string' || !row.row_key.trim() || keys.has(row.row_key)) ||
+            !keyed && row.row_key !== undefined) {
           throw new Error('Missing or repeated public browse row key.');
         }
-        keys.add(row.row_key);
+        if (keyed) keys.add(row.row_key);
       }
       if (rows.length > payload.row_count) throw new Error('Public browse row count changed.');
     }
@@ -164,11 +174,12 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
         !Array.isArray(current.oversized_rows) || current.oversized_rows.length) {
       throw new Error('Public browse publication changed or returned an incomplete page.');
     }
-    rows.push(...normalizeSample(current.rows));
+    rows.push(...normalizeSample(current.rows, now));
   }
   if (browse && rows.length !== payload.row_count) throw new Error('Public browse download is incomplete.');
-  const hash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+  const hash = stableHash(rows);
   return { revision: `jsonify-page:${payload.revision}:${hash}`, rows,
+    ...(rows.some(row => row.captured_at === null) ? { capture_timestamps_complete: false } : {}),
     ...(browse ? { scope: 'public-browse', source_rows: payload.row_count,
       first_page_hash: firstPageHash } : {}) };
 }
@@ -196,17 +207,18 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     if (seen.has(sha)) continue;
     const response = read(`${endpoint}/contents/${path}?ref=${sha}`);
     if (response.encoding !== 'base64') throw new Error('Expected a public JSON sample attachment.');
-    const rows = normalizeSample(JSON.parse(Buffer.from(response.content, 'base64').toString('utf8')));
-    samples.push({ revision: sha, rows });
+    const rows = normalizeSample(JSON.parse(Buffer.from(response.content, 'base64').toString('utf8')), now);
+    samples.push({ revision: sha, rows,
+      ...(rows.some(row => row.captured_at === null) ? { capture_timestamps_complete: false } : {}) });
     seen.add(sha);
   }
   const mirrorCapture = latestCapture(samples.filter(sample => revisionPattern.test(sample.revision)));
-  if (now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000 ||
+  if (!mirrorCapture || now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000 ||
       samples.some(sample => sample.scope === 'public-browse')) {
-    const sample = parsePublicSample(readPage(), readRows, samples);
+    const sample = parsePublicSample(readPage(), readRows, samples, undefined, now);
     if (!seen.has(sample.revision)) {
       if (sample.scope === 'public-browse') {
-        const key = row => JSON.stringify(fields.map(field => row[field]));
+        const key = row => JSON.stringify(fields.filter(field => field !== 'retrieved_at').map(field => row[field]));
         const retained = new Map();
         for (const previous of samples) for (const row of previous.rows) {
           const identity = key(row);
@@ -224,9 +236,9 @@ export function updateSample(directory, read = github, now = new Date(), readPag
   }
   const { listings, daily } = summarizeSamples(samples);
   const observations = samples.flatMap(({revision, rows}) => rows.map(row => ({ ...row, revision })));
-  const lastCapture = latestCapture(samples);
-  const age = now.getTime() - Date.parse(lastCapture);
-  if (!Number.isFinite(age) || age < -5 * 60_000) {
+  const lastCapture = latestCapture(samples) || null;
+  const age = lastCapture === null ? null : now.getTime() - Date.parse(lastCapture);
+  if (lastCapture !== null && (!Number.isFinite(age) || age < -5 * 60_000)) {
     throw new Error(`Public eBay sample capture is invalid (${lastCapture || 'missing'}); retained reports were not changed.`);
   }
   const coverage = {
@@ -234,7 +246,8 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     license_url: 'https://creativecommons.org/licenses/by/4.0/',
     revisions: samples.length, sample_rows: observations.length, distinct_listings: listings.length,
     last_capture_at: lastCapture,
-    freshness: age > 30 * 3_600_000 ? 'stale' : 'fresh',
+    freshness: lastCapture === null || samples.at(-1)?.capture_timestamps_complete === false
+      ? 'unknown' : age > 30 * 3_600_000 ? 'stale' : 'fresh',
     first_sold_date: daily[0].sold_date, last_sold_date: daily.at(-1).sold_date,
     coverage: 'Retained public samples and browse observations; not all eBay sales or TCGplayer sales. Distinct listing ID and sale date pairs, not units or unique transactions.',
     changes: 'Retained factual listing fields only; images and listing titles omitted. Repeated listing/date pairs count once in summaries. Displayed prices may not be the paid amount; no dollar totals.',
@@ -257,6 +270,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(JSON.stringify(coverage, null, 2));
   if (coverage.freshness === 'stale') {
     const message = `Jsonify's newest public eBay sample capture (${coverage.last_capture_at}) is more than 30 hours old. Historical observations were retained; no fresh capture is available.`;
+    console.warn(process.env.GITHUB_ACTIONS === 'true' ? `::warning::${message}` : message);
+  }
+  if (coverage.freshness === 'unknown') {
+    const message = 'Public eBay rows omit source capture timestamps. Retrieval times are retained separately; source freshness is unknown.';
     console.warn(process.env.GITHUB_ACTIONS === 'true' ? `::warning::${message}` : message);
   }
 }

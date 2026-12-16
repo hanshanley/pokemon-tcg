@@ -117,3 +117,21 @@ test('product reports flag conflicting listing labels, retain all rows, and expo
   writeFileSync(join(directory, 'coverage.json'), JSON.stringify({ ...coverage, sample_rows: 5 }));
   assert.throws(() => writeProductReports(directory, catalog), /reconcile/);
 });
+
+test('product exports retain retrieval provenance and select newer untimestamped observations', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'ebay-products-test-'));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const card = 'Pikachu VMAX Vivid Voltage 188/185';
+  const rows = [row(card, undefined, { displayed_price_usd: 10 }),
+    row(card, undefined, { captured_at: null, retrieved_at: '2026-12-14T09:00:00.000Z', displayed_price_usd: 25 })];
+  writeFileSync(join(directory, 'samples.json'), JSON.stringify([{ revision: '1'.repeat(40), rows }]));
+  writeFileSync(join(directory, 'coverage.json'), JSON.stringify({ provider: 'Jsonify', sample_rows: 2,
+    last_capture_at: '2026-12-13T09:00:00.000Z', freshness: 'unknown' }));
+  writeProductReports(directory, catalog);
+  const listings = readFileSync(join(directory, 'product-listings.csv'), 'utf8');
+  assert.match(listings, /retrieved_at/);
+  assert.match(listings, /,"25",/);
+  assert.match(listings, /2026-12-14T09:00:00.000Z/);
+  assert.doesNotMatch(listings, /,"10",/);
+  assert.equal(JSON.parse(readFileSync(join(directory, 'coverage.json'))).freshness, 'unknown');
+});

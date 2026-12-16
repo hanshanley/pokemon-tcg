@@ -8,7 +8,7 @@ const catalogFields = ['product_id', 'category_id', 'group_id', 'set_name', 'nam
   'rarity', 'card_type', 'hp', 'pokemon', 'source_modified', 'source_build', 'url'];
 const saleFields = ['item_id', 'sold_date', 'card', 'grade', 'condition', 'listing_format',
   'currency', 'displayed_price_usd', 'shipping_cost_usd', 'price_basis',
-  'best_offer_accepted', 'captured_at', 'item_url', 'revision'];
+  'best_offer_accepted', 'captured_at', 'retrieved_at', 'item_url', 'revision'];
 const identityFields = ['product_id', 'product_name', 'set_name', 'collector_number', 'language',
   'printing', 'finish', 'grading_company', 'grade_value', 'product_match_status', 'product_match_basis'];
 const productFiles = ['product-observations.csv.gz', 'product-listings.csv', 'product-daily.csv',
@@ -146,7 +146,8 @@ export function writeProductReports(directory, products, catalogStatus = 'downlo
       for (const field of identityFields) row[field] = null;
       row.product_match_status = 'conflicting_provider_products';
     }
-    return identity.rows.reduce((latest, row) => latest.captured_at <= row.captured_at ? row : latest);
+    return identity.rows.reduce((latest, row) =>
+      (latest.captured_at ?? latest.retrieved_at) <= (row.captured_at ?? row.retrieved_at) ? row : latest);
   }).sort((a, b) => a.sold_date.localeCompare(b.sold_date) || a.item_id.localeCompare(b.item_id));
   if (coverage.provider !== 'Jsonify' || coverage.sample_rows !== observations.length ||
       !observations.length || coverage.distinct_listings !== undefined &&
