@@ -338,7 +338,9 @@ prices, so no daily revenue is reported.
 Revision 34 omitted source capture timestamps and row keys. Untimestamped rows
 retain a separate retrieval time and leave `captured_at` null; source freshness
 is explicitly unknown. Unkeyed pagination still verifies the revision, complete
-row count, distinct cursors and nonrepeating pages. Retrieval times are excluded
+row count and distinct cursors. Repeated facts are preserved; without source row
+keys they do not prove a pagination loop or distinct transactions. The coverage
+manifest states whether row keys were provided. Retrieval times are excluded
 from publication hashes and factual deduplication.
 The provider's explicit `data-output-publication` time is retained separately
 as `last_publication_at`. Health checks can validate that publication's 30-hour

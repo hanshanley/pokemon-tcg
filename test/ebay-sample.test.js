@@ -161,8 +161,13 @@ test('unkeyed browse pages preserve unknown capture times and cache independentl
   assert.equal(parsed.rows[0].retrieved_at, now.toISOString());
   assert.equal(parsePublicSample(initial, () => { throw new Error('Cached publication was refetched'); },
     [parsed], undefined, new Date('2026-11-22T13:00:00Z')), parsed);
-  assert.throws(() => parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
-    rows: [uncaptured], has_more: false, oversized_rows: [] }), [], undefined, now), /Repeated public browse page/);
+  const repeatedFacts = parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
+    rows: [uncaptured], has_more: false, oversized_rows: [] }), [], undefined, now);
+  assert.equal(repeatedFacts.rows.length, 2);
+  assert.equal(repeatedFacts.row_keys_provided, false);
+  assert.throws(() => parsePublicSample(page([uncaptured], { data_access: 'browse', row_count: 3,
+    has_more: true, next_cursor: 'next' }), () => ({ table: 'listings', data_access: 'browse', revision: 27,
+    rows: [uncaptured], has_more: true, next_cursor: 'next', oversized_rows: [] }), [], undefined, now), /cursor/);
   const distinctSourceRows = parsePublicSample(initial, () => ({ table: 'listings', data_access: 'browse', revision: 27,
     rows: [{ ...uncaptured, listing_title: 'Different source listing label' }], has_more: false,
     oversized_rows: [] }), [], undefined, now);
@@ -296,14 +301,14 @@ test('complete public publications retain new facts and multiplicity without dup
   const firstCoverage = updateSample(dir, read, now, readPage, readRows);
   assert.equal(firstCoverage.sample_rows, 2);
   assert.equal(firstCoverage.freshness, 'fresh');
-  assert.deepEqual(firstCoverage.last_complete_publication, { revision: 27, rows: 2 });
+  assert.deepEqual(firstCoverage.last_complete_publication, { revision: 27, rows: 2, row_keys_provided: true });
   assert.deepEqual(updateSample(dir, read, now, readPage, readRows), firstCoverage);
   assert.equal(reads, 1);
   revision = 28;
   const nextCoverage = updateSample(dir, read, now, readPage, readRows);
   assert.equal(nextCoverage.sample_rows, 3);
   assert.equal(nextCoverage.distinct_listings, 2);
-  assert.deepEqual(nextCoverage.last_complete_publication, { revision: 28, rows: 3 });
+  assert.deepEqual(nextCoverage.last_complete_publication, { revision: 28, rows: 3, row_keys_provided: true });
   const retained = JSON.parse(readFileSync(join(dir, 'samples.json'), 'utf8'));
   assert.equal(retained[0].revision, sha);
   assert.deepEqual(retained.map(sample => sample.rows.length), [1, 1, 1]);
@@ -344,7 +349,7 @@ test('a recovered mirror never downgrades established full browsing back to its 
   assert.equal(pageReads, 2);
   assert.equal(coverage.sample_rows, 3);
   assert.equal(coverage.distinct_listings, 3);
-  assert.deepEqual(coverage.last_complete_publication, { revision: 28, rows: 3 });
+  assert.deepEqual(coverage.last_complete_publication, { revision: 28, rows: 3, row_keys_provided: true });
 });
 
 test('unexpected price units, impossible dates and foreign listing links fail validation', () => {

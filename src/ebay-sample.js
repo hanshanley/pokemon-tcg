@@ -140,16 +140,11 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
       sample.revision.startsWith(`jsonify-page:${payload.revision}:`));
     if (cached) return cached;
   }
-  const cursors = new Set(), keys = new Set(), pages = new Set();
+  const cursors = new Set(), keys = new Set();
   const keyed = payload.rows.some(row => row.row_key !== undefined);
   let current = payload, requests = 1;
   while (true) {
     if (browse) {
-      if (!keyed) {
-        const pageHash = createHash('sha256').update(JSON.stringify(current.rows)).digest('hex');
-        if (pages.has(pageHash)) throw new Error('Repeated public browse page.');
-        pages.add(pageHash);
-      }
       for (const row of current.rows) {
         if (keyed && (typeof row.row_key !== 'string' || !row.row_key.trim() || keys.has(row.row_key)) ||
             !keyed && row.row_key !== undefined) {
@@ -189,7 +184,7 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
     ...(publishedAt ? { published_at: publishedAt } : {}),
     ...(rows.some(row => row.captured_at === null) ? { capture_timestamps_complete: false } : {}),
     ...(browse ? { scope: 'public-browse', source_rows: payload.row_count,
-      first_page_hash: firstPageHash } : {}) };
+      first_page_hash: firstPageHash, row_keys_provided: keyed } : {}) };
 }
 
 function latestCapture(samples) {
@@ -265,6 +260,7 @@ export function updateSample(directory, read = github, now = new Date(), readPag
   const complete = samples.findLast(sample => sample.scope === 'public-browse');
   if (complete) coverage.last_complete_publication = {
     revision: Number(complete.revision.split(':')[1]), rows: complete.source_rows,
+    row_keys_provided: complete.row_keys_provided ?? true,
   };
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'samples.json'), `${JSON.stringify(samples, null, 2)}\n`);
