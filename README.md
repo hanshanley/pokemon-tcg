@@ -68,7 +68,7 @@ The two datasets are never added together.
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 9,374 | 4,554 |
 | 2 | Eevee | 1,502 | 893 |
-| 3 | Meowth | 1,173 | 829 |
+| 3 | Meowth | 1,172 | 828 |
 | 4 | Gengar | 1,133 | 577 |
 | 5 | Zekrom | 901 | 356 |
 | 6 | Mew | 898 | 550 |
