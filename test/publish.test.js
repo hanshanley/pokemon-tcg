@@ -12,7 +12,7 @@ import { fetchHistoryExport } from '../src/import-history.js';
 import { exportSnapshot, checkFreshness, checkCompleteSweep, checkCompleteDatabase,
   needsDailyCollection, publishGitHub, uploadReleaseAssets, updateReadmeLeaderboard, verifiedReportingDates,
   checkReportDatabase, plannedCollectionDate, nextCollectionContinuation, checkCollectionHealth,
-  checkSampleFreshness } from '../src/publish.js';
+  checkSampleFreshness, checkCatalogSalesFreshness } from '../src/publish.js';
 
 test('bounded runs finish an overnight queue before opening a new daily sweep', () => {
   const now = new Date('2026-11-26T00:15:00Z');
@@ -129,6 +129,19 @@ test('sample health uses actual captures and every product check instead of rege
     { products: [{ ...product, last_collected: '2026-12-09T15:06:00Z' }] },
     { products: [] }, { products_tracked: 2 }]) {
     assert.throws(() => checkSampleFreshness(ebay, { ...individual, ...change }, now), /Individual sales checks/);
+  }
+});
+
+test('catalog eBay health requires actual successful sales reads, not regenerated reports', () => {
+  const now = new Date('2026-12-09T15:00:00Z');
+  const sales = { provider: 'SilphCo Analytics', generated_at: now.toISOString(),
+    last_successful_sales_read_at: '2026-12-08T09:00:00Z', latest_retained_sale_date: '2026-12-07' };
+  assert.equal(checkCatalogSalesFreshness(sales, now).ebay_catalog_read_at,
+    sales.last_successful_sales_read_at);
+  for (const last_successful_sales_read_at of [undefined, 'invalid',
+    '2026-12-08T08:59:59Z', '2026-12-09T15:06:00Z']) {
+    assert.throws(() => checkCatalogSalesFreshness({ ...sales, last_successful_sales_read_at }, now),
+      /Catalog-driven eBay sales read/);
   }
 });
 
@@ -313,6 +326,21 @@ test('freshness and complete-sweep CLI checks work without installed rendering d
   }
   assert.equal(execFileSync(process.execPath,
     [join(directory,'src/publish.js'),'--needs-collection',path],{ encoding: 'utf8' }).trim(),'true');
+  const ebay = join(directory, 'ebay.json'), individual = join(directory, 'individual.json');
+  const sales = join(directory, 'ebay-sales.json');
+  writeFileSync(ebay, JSON.stringify({ provider: 'Jsonify', marketplace: 'eBay US',
+    sample_rows: 1, last_capture_at: now }));
+  writeFileSync(individual, JSON.stringify({ source: 'tcgplayer-public-individual-sales',
+    records: 1, last_successful_check_at: now, products_tracked: 1,
+    products: [{ product_id: 1, status: 'observed', last_collected: now }] }));
+  writeFileSync(sales, JSON.stringify({ provider: 'SilphCo Analytics',
+    last_successful_sales_read_at: now }));
+  const args = [join(directory, 'src/publish.js'), '--sample-health', ebay, individual, sales];
+  assert.equal(JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }))
+    .ebay_catalog_read_at, now);
+  writeFileSync(sales, JSON.stringify({ provider: 'SilphCo Analytics', generated_at: now }));
+  assert.throws(() => execFileSync(process.execPath, args, { stdio: 'pipe' }), error =>
+    error.status === 1 && /Catalog-driven eBay sales read/.test(error.stderr.toString()));
 });
 
 test('complete checkpoint verification checks every product and its saved rows, not just coverage counts', async t => {

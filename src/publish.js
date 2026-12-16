@@ -195,6 +195,16 @@ export function checkCollectionHealth(coverage, now = new Date()) {
     complete_sweep: sweep.status === 'complete' };
 }
 
+export function checkCatalogSalesFreshness(sales, now = new Date()) {
+  const age = now.getTime() - Date.parse(sales.last_successful_sales_read_at);
+  if (sales.provider !== 'SilphCo Analytics' || !Number.isFinite(age) ||
+      age < -300000 || age > 30 * 3600000) {
+    throw new Error('Catalog-driven eBay sales read is missing, invalid, or more than 30 hours old.');
+  }
+  return { ebay_catalog_read_at: sales.last_successful_sales_read_at,
+    ebay_catalog_latest_sale_date: sales.latest_retained_sale_date };
+}
+
 export function checkSampleFreshness(ebay, individual, now = new Date()) {
   const recent = (value, hours) => {
     const age = now.getTime() - Date.parse(value);
@@ -523,9 +533,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const db = new DatabaseSync(resolve(args[1]), { readOnly: true });
       try { console.log(JSON.stringify(checkStoredSweep(db))); }
       finally { db.close(); }
-    } else if (args[0] === '--sample-health' && args.length === 3) {
+    } else if (args[0] === '--sample-health' && [3, 4].includes(args.length)) {
       const health = checkSampleFreshness(
         JSON.parse(readFileSync(args[1], 'utf8')), JSON.parse(readFileSync(args[2], 'utf8')));
+      if (args[3]) Object.assign(health,
+        checkCatalogSalesFreshness(JSON.parse(readFileSync(args[3], 'utf8'))));
       console.log(JSON.stringify(health));
       if (health.ebay_freshness_basis) {
         const message = 'eBay row capture freshness is unknown; only the provider dataset publication time passed the freshness check.';
@@ -558,6 +570,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const dir = resolve(process.env.DATA_DIR ?? 'data');
       if (!statSync(join(dir, 'sales.sqlite')).size) throw new Error('Sales database is empty.');
       await publishGitHub(dir, { fromExport: args[0] === '--from-export' });
-    } else throw new Error('Usage: npm run publish -- [--from-export | --check | --check-stored PUBLIC_SQLITE | --queue-date COVERAGE_JSON | --needs-collection [COVERAGE_JSON] | --complete COVERAGE_JSON [PUBLIC_SQLITE] | --reports COVERAGE_JSON PUBLIC_SQLITE | --health COVERAGE_JSON PUBLIC_SQLITE | --sample-health EBAY_JSON INDIVIDUAL_JSON | --upload-assets FILE...]');
+    } else throw new Error('Usage: npm run publish -- [--from-export | --check | --check-stored PUBLIC_SQLITE | --queue-date COVERAGE_JSON | --needs-collection [COVERAGE_JSON] | --complete COVERAGE_JSON [PUBLIC_SQLITE] | --reports COVERAGE_JSON PUBLIC_SQLITE | --health COVERAGE_JSON PUBLIC_SQLITE | --sample-health EBAY_JSON INDIVIDUAL_JSON [CATALOG_EBAY_JSON] | --upload-assets FILE...]');
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
