@@ -401,9 +401,12 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         consecutiveErrors++; sourceErrors++;
         if (!batch.cursor && !batch.rows && reserved > 1) {
           const middle = Math.ceil(reserved / 2);
+          const parentFailure = { id: batch.id, status: response.status,
+            at: new Date(now.getTime() + Date.now() - started).toISOString() };
           const children = [0, middle].map((start, i) => ({
             id: `batch-${state.next_batch++}`, product_ids: batch.product_ids.slice(start, i ? undefined : middle),
             query_ids: batch.query_ids.slice(start, i ? undefined : middle), cursor: null, rows: 0, seen: [],
+            parent_failure: parentFailure,
             ...(batch.refresh ? { refresh: true } : {}),
             ...(batch.source_refresh ? { source_refresh: true } : {}),
           }));
@@ -443,7 +446,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         const rows = normalizeSales(response.payload, captured, 50 * reserved);
         let cursor = response.payload.data.next_cursor;
         successfulPages++;
-        delete batch.retry_after; delete batch.error_status;
+        delete batch.retry_after; delete batch.error_status; delete batch.parent_failure;
         if (cursor && (cursor === batch.cursor || batch.seen.includes(cursor))) throw new Error('Repeated public sales cursor.');
         const known = rows.map(row => seen.has(hash(row)));
         if (batch.refresh) {
@@ -493,6 +496,12 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
   } catch (error) {
     state.stop_reason = 'source_error'; throw error;
   } finally {
+    // Allow isolation within this pass, then cool down any untried children.
+    for (const batch of Object.values(state.batches)) {
+      if (batch.parent_failure && !batch.cursor && !batch.rows && !batch.retry_after) {
+        batch.retry_after = new Date(Date.parse(batch.parent_failure.at) + 6 * 3600000).toISOString();
+      }
+    }
     state.source_errors_in_last_run = sourceErrors;
     state.updated_at = new Date(now.getTime() + Date.now() - started).toISOString(); saveJson(statePath, state);
     salesReports(directory, products, state, observations);

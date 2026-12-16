@@ -200,9 +200,10 @@ test('provider refresh scopes shrink to the allowance and preserve isolated fail
   assert.equal(scopes.length, 2);
   assert.deepEqual(scopes.map(batch => batch.query_ids), [['known-0'], ['known-1']]);
   assert.ok(scopes.every(batch => batch.source_refresh && batch.refresh && !batch.product_ids.length));
+  assert.ok(scopes.every(batch => batch.retry_after && batch.parent_failure.status === 500));
   await collectSales(dir, single, { ...options(async params => {
     assert.equal(params.ids, 'known-0'); return page();
-  }), now: new Date('2026-12-15T15:00:00Z'), maxRequests: 1, maxUnits: 1, focus: 'backfill' });
+  }), now: new Date('2026-12-15T21:00:00Z'), maxRequests: 1, maxUnits: 1, focus: 'backfill' });
   assert.deepEqual(readState(dir).progress, before);
   assert.equal(readState(dir).monthly_units, 4);
 });
@@ -489,4 +490,17 @@ test('a provider outage stops after three failed scopes without dropping any spl
   assert.equal(calls, 3);
   const saved = new Set(Object.values(readState(dir).batches).flatMap(batch => batch.product_ids));
   assert.deepEqual([...saved].sort(), [1, 2, 3, 4]);
+  assert.ok(Object.values(readState(dir).batches).every(batch => batch.retry_after));
+  const expanded = [...products, { ...products[0], product_id: 5 }];
+  const continued = await collectSales(dir, expanded, { ...options(async params => {
+    assert.equal(params.ids, '5'); return page([sale('5')]);
+  }), mode: 'discover', maxRequests: 1 });
+  assert.equal(continued.observations, 1);
+  assert.deepEqual(new Set(Object.values(readState(dir).batches).flatMap(batch => batch.product_ids)), saved);
+  const recovered = await collectSales(dir, expanded, { ...options(async params => {
+    assert.ok(!params.ids.split(',').includes('5'));
+    return page(params.ids.split(',').map(id => sale(id)));
+  }), now: new Date('2026-12-14T21:00:00Z'), mode: 'discover' });
+  assert.equal(recovered.failed_batches, 0);
+  assert.equal(recovered.observations, 5);
 });
