@@ -84,6 +84,16 @@ test('fresh samples do not request run history or dispatch collection', async ()
   assert.deepEqual(options.calls, []);
 });
 
+test('unknown row capture freshness uses the provider publication time, never retrieval time', async () => {
+  const options = sampleFixture();
+  const publication = { freshness: 'unknown', last_capture_at: '2026-12-08T09:00:00Z',
+    last_publication_at: '2026-12-10T09:00:00Z', retrieved_at: now.toISOString() };
+  assert.deepEqual(await refreshOverdueSamples(publication, individual, options), []);
+  assert.deepEqual(options.calls, []);
+  assert.deepEqual(await refreshOverdueSamples({ ...publication, last_publication_at: '2026-12-09T09:00:00Z' },
+    individual, options), ['ebay-sample.yml']);
+});
+
 test('overdue catalog sales recover with daily pacing even when report timestamps are fresh', async () => {
   const options = sampleFixture([{ status: 'completed', created_at: '2026-12-09T14:00:00Z' }]);
   options.sales = { generated_at: now.toISOString(), last_successful_sales_read_at: '2026-12-09T14:00:00Z' };

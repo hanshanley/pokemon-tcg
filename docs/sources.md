@@ -340,6 +340,10 @@ retain a separate retrieval time and leave `captured_at` null; source freshness
 is explicitly unknown. Unkeyed pagination still verifies the revision, complete
 row count, distinct cursors and nonrepeating pages. Retrieval times are excluded
 from publication hashes and factual deduplication.
+The provider's explicit `data-output-publication` time is retained separately
+as `last_publication_at`. Health checks can validate that publication's 30-hour
+recency while warning that row capture freshness remains unknown. Retrieval
+times and regenerated reports never satisfy that check.
 
 **Sample needed from a provider, not the project owner:** Request the latest
 closed source day. An overlapping day from November 11–17, 2026 would support

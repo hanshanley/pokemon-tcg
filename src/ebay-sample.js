@@ -120,6 +120,12 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
   }
   const rows = normalizeSample(payload.rows, now);
   const browse = payload.data_access === 'browse';
+  const publications = [...html.matchAll(/<[^>]+\bdata-output-publication\b[^>]*>\s*<time\b[^>]*\bdatetime=["']([^"']+)["']/g)];
+  const published = publications[0]?.[1];
+  if (publications.length > 1 || published !== undefined &&
+      (!/(?:Z|[+-]\d{2}:\d{2})$/.test(published) || !Number.isFinite(Date.parse(published)) ||
+        Date.parse(published) > now.getTime() + 300000)) throw new Error('Invalid public dataset publication time.');
+  const publishedAt = published === undefined ? null : new Date(published).toISOString();
   const stableHash = value => createHash('sha256').update(JSON.stringify(value.map(({ retrieved_at, ...row }) => row))).digest('hex');
   let firstPageHash;
   if (browse) {
@@ -130,6 +136,7 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
     firstPageHash = stableHash(rows);
     const cached = retained.find(sample => sample.scope === 'public-browse' &&
       sample.source_rows === payload.row_count && sample.first_page_hash === firstPageHash &&
+      (sample.published_at ?? null) === publishedAt &&
       sample.revision.startsWith(`jsonify-page:${payload.revision}:`));
     if (cached) return cached;
   }
@@ -179,6 +186,7 @@ export function parsePublicSample(html, readRows = publicRows, retained = [],
   if (browse && rows.length !== payload.row_count) throw new Error('Public browse download is incomplete.');
   const hash = stableHash(rows);
   return { revision: `jsonify-page:${payload.revision}:${hash}`, rows,
+    ...(publishedAt ? { published_at: publishedAt } : {}),
     ...(rows.some(row => row.captured_at === null) ? { capture_timestamps_complete: false } : {}),
     ...(browse ? { scope: 'public-browse', source_rows: payload.row_count,
       first_page_hash: firstPageHash } : {}) };
@@ -216,7 +224,8 @@ export function updateSample(directory, read = github, now = new Date(), readPag
   if (!mirrorCapture || now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000 ||
       samples.some(sample => sample.scope === 'public-browse')) {
     const sample = parsePublicSample(readPage(), readRows, samples, undefined, now);
-    if (!seen.has(sample.revision)) {
+    if (!seen.has(sample.revision) || sample.published_at && !samples.some(previous =>
+      previous.revision === sample.revision && previous.published_at === sample.published_at)) {
       if (sample.scope === 'public-browse') {
         const key = row => JSON.stringify(fields.filter(field => field !== 'retrieved_at').map(field => row[field]));
         const retained = new Map();
@@ -246,6 +255,7 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     license_url: 'https://creativecommons.org/licenses/by/4.0/',
     revisions: samples.length, sample_rows: observations.length, distinct_listings: listings.length,
     last_capture_at: lastCapture,
+    last_publication_at: samples.findLast(sample => sample.published_at)?.published_at ?? null,
     freshness: lastCapture === null || samples.at(-1)?.capture_timestamps_complete === false
       ? 'unknown' : age > 30 * 3_600_000 ? 'stale' : 'fresh',
     first_sold_date: daily[0].sold_date, last_sold_date: daily.at(-1).sold_date,

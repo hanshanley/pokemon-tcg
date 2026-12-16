@@ -200,8 +200,11 @@ export function checkSampleFreshness(ebay, individual, now = new Date()) {
     const age = now.getTime() - Date.parse(value);
     return Number.isFinite(age) && age >= -300000 && age <= hours * 3600000;
   };
+  const publicationFresh = ebay.freshness === 'unknown' && recent(ebay.last_publication_at, 30) &&
+    (ebay.last_capture_at == null || Number.isFinite(Date.parse(ebay.last_capture_at)) &&
+      Date.parse(ebay.last_capture_at) <= now.getTime() + 300000);
   if (ebay.provider !== 'Jsonify' || ebay.marketplace !== 'eBay US' ||
-      !(ebay.sample_rows > 0) || !recent(ebay.last_capture_at, 30)) {
+      !(ebay.sample_rows > 0) || !recent(ebay.last_capture_at, 30) && !publicationFresh) {
     throw new Error('Public eBay capture is missing, invalid, or more than 30 hours old.');
   }
   if (individual.source !== 'tcgplayer-public-individual-sales' || !(individual.records > 0) ||
@@ -212,6 +215,8 @@ export function checkSampleFreshness(ebay, individual, now = new Date()) {
     throw new Error('Individual sales checks are missing, failed, invalid, or more than 12 hours old.');
   }
   return { ebay_capture_at: ebay.last_capture_at,
+    ...(publicationFresh ? { ebay_publication_at: ebay.last_publication_at,
+      ebay_freshness_basis: 'provider_publication_only_row_capture_unknown' } : {}),
     individual_checked_at: individual.last_successful_check_at,
     individual_products: individual.products.length };
 }
@@ -519,8 +524,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       try { console.log(JSON.stringify(checkStoredSweep(db))); }
       finally { db.close(); }
     } else if (args[0] === '--sample-health' && args.length === 3) {
-      console.log(JSON.stringify(checkSampleFreshness(
-        JSON.parse(readFileSync(args[1], 'utf8')), JSON.parse(readFileSync(args[2], 'utf8')))));
+      const health = checkSampleFreshness(
+        JSON.parse(readFileSync(args[1], 'utf8')), JSON.parse(readFileSync(args[2], 'utf8')));
+      console.log(JSON.stringify(health));
+      if (health.ebay_freshness_basis) {
+        const message = 'eBay row capture freshness is unknown; only the provider dataset publication time passed the freshness check.';
+        console.warn(process.env.GITHUB_ACTIONS === 'true' ? `::warning::${message}` : message);
+      }
     } else if (['--check','--complete','--reports','--health'].includes(args[0]) &&
         (!['--reports','--health'].includes(args[0]) || args.length === 3) &&
         args.length <= (args[0] === '--check' ? 2 : 3)) {

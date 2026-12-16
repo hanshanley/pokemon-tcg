@@ -175,11 +175,18 @@ test('untimestamped publications retain older captures without claiming retrieva
     encoding: 'base64', content: Buffer.from(JSON.stringify([row])).toString('base64'),
   };
   let revision = 27;
-  const readPage = () => page([uncaptured], { data_access: 'browse', row_count: 1, revision });
+  let published = '2026-11-21T09:00:00Z';
+  const readPage = () => `<dd data-output-publication><time datetime="${published}">Published</time></dd>` +
+    page([uncaptured], { data_access: 'browse', row_count: 1, revision });
   let c = updateSample(dir, read, new Date('2026-11-21T13:00:00Z'), readPage);
   assert.equal(c.freshness, 'unknown');
   assert.equal(c.last_capture_at, '2026-11-19T09:00:00.000Z');
   assert.equal(c.sample_rows, 2);
+  assert.equal(c.last_publication_at, '2026-11-21T09:00:00.000Z');
+  published = '2026-11-22T09:00:00Z';
+  c = updateSample(dir, read, new Date('2026-11-22T13:00:00Z'), readPage);
+  assert.equal(c.sample_rows, 2);
+  assert.equal(c.last_publication_at, '2026-11-22T09:00:00.000Z');
   revision++;
   c = updateSample(dir, read, new Date('2026-11-22T13:00:00Z'), readPage);
   assert.equal(c.sample_rows, 2);
@@ -187,6 +194,8 @@ test('untimestamped publications retain older captures without claiming retrieva
   assert.equal(c.last_capture_at, '2026-11-19T09:00:00.000Z');
   assert.match(readFileSync(join(dir, 'observations.csv'), 'utf8'), /retrieved_at/);
   assert.equal(JSON.parse(readFileSync(join(dir, 'samples.json')))[1].rows[0].captured_at, null);
+  published = '2026-11-23T09:00:00Z';
+  assert.throws(() => updateSample(dir, read, new Date('2026-11-22T13:00:00Z'), readPage), /publication time/);
 });
 
 test('a source with no capture timestamps can retain factual rows with explicitly unknown freshness', t => {

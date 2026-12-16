@@ -9,7 +9,9 @@ export async function refreshOverdueSamples(ebay, individual, { repo, api, dispa
     return !Number.isFinite(age) || age < -300000 || age >= hours * 3600000;
   };
   const workflows = [];
-  if (overdue(ebay?.last_capture_at, 24)) workflows.push('ebay-sample.yml');
+  const ebayActivity = ebay?.freshness === 'unknown'
+    ? ebay.last_publication_at ?? ebay.last_capture_at : ebay?.last_capture_at;
+  if (overdue(ebayActivity, 24)) workflows.push('ebay-sample.yml');
   if (overdue(individual?.last_successful_check_at, 3) ||
       !Array.isArray(individual?.products) || !individual.products.length ||
       individual.products.some(product => !['partial', 'observed'].includes(product.status) ||

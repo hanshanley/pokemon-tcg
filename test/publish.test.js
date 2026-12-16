@@ -113,6 +113,16 @@ test('sample health uses actual captures and every product check instead of rege
   for (const last_capture_at of [undefined, 'invalid', '2026-12-08T08:59:59Z', '2026-12-09T15:06:00Z']) {
     assert.throws(() => checkSampleFreshness({ ...ebay, last_capture_at }, individual, now), /eBay capture/);
   }
+  const publication = { ...ebay, freshness: 'unknown', last_capture_at: '2026-12-07T09:00:00Z',
+    last_publication_at: '2026-12-09T09:00:00Z' };
+  const health = checkSampleFreshness(publication, individual, now);
+  assert.equal(health.ebay_capture_at, '2026-12-07T09:00:00Z');
+  assert.equal(health.ebay_publication_at, publication.last_publication_at);
+  assert.equal(health.ebay_freshness_basis, 'provider_publication_only_row_capture_unknown');
+  for (const last_publication_at of [undefined, 'invalid', '2026-12-08T08:59:59Z', '2026-12-09T15:06:00Z']) {
+    assert.throws(() => checkSampleFreshness({ ...publication, last_publication_at }, individual, now), /eBay capture/);
+  }
+  assert.throws(() => checkSampleFreshness({ ...publication, last_capture_at: 'invalid' }, individual, now), /eBay capture/);
   for (const change of [{ last_successful_check_at: '2026-12-09T02:59:59Z' },
     { products: [{ ...product, status: 'failed' }] },
     { products: [product, { ...product, product_id: 2, last_collected: '2026-12-09T02:00:00Z' }], products_tracked: 2 },
