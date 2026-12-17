@@ -27,7 +27,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 5 | Gengar | 990 | 514 |
 | 6 | Charizard | 921 | 635 |
 | 7 | Suicune | 858 | 133 |
-| 8 | Greninja | 824 | 417 |
+| 8 | Greninja | 823 | 416 |
 | 9 | Meowth | 817 | 612 |
 | 10 | Mew | 811 | 520 |
 
