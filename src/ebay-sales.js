@@ -365,7 +365,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     .sort((a, b) => (state.head_checks[queryKey(a)] ?? '').localeCompare(state.head_checks[queryKey(b)] ?? '') ||
       Number(Boolean(state.query_ids?.[b.product_id]?.has_reported_market_data)) -
       Number(Boolean(state.query_ids?.[a.product_id]?.has_reported_market_data))), true);
-  const activeSourceInputs = new Set(allBatches.filter(batch => batch.refresh ||
+  const activeSourceInputs = new Set(allBatches.filter(batch =>
     batch.retry_after && Date.parse(batch.retry_after) > now.getTime() || !batch.cursor && !batch.rows)
     .flatMap(batch => batch.query_ids ?? batch.product_ids.map(String)));
   const observedSources = new Map();
@@ -375,9 +375,18 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       if (row.sold_date > (observedSources.get(row.source_card_id) ?? '')) observedSources.set(row.source_card_id, row.sold_date);
     }
   }
-  const sourceIds = [...observedSources.keys()].sort((a, b) =>
+  const oldestSourceIds = [...observedSources.keys()].sort((a, b) =>
     (state.source_head_checks[a] ?? '').localeCompare(state.source_head_checks[b] ?? '') ||
     observedSources.get(b).localeCompare(observedSources.get(a)) || a.localeCompare(b));
+  const recentSourceIds = [...oldestSourceIds].sort((a, b) =>
+    observedSources.get(b).localeCompare(observedSources.get(a)) ||
+    (state.source_head_checks[a] ?? '').localeCompare(state.source_head_checks[b] ?? '') || a.localeCompare(b));
+  const sourceIds = [], queuedSources = new Set();
+  for (let i = 0; i < oldestSourceIds.length; i++) {
+    for (const id of [recentSourceIds[i], oldestSourceIds[i]]) if (!queuedSources.has(id)) {
+      queuedSources.add(id); sourceIds.push(id);
+    }
+  }
   const sourceRefresh = [];
   for (let i = 0; i < sourceIds.length; i += batchSize) sourceRefresh.push({
     product_ids: [], query_ids: sourceIds.slice(i, i + batchSize), source_refresh: true,

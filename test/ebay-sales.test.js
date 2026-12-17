@@ -224,6 +224,58 @@ test('provider refresh cursors retain their exact query scope across collection 
   assert.equal(result.observed_source_heads_queried_today, 0);
 });
 
+test('provider refresh balances the newest retained activity with overdue heads without rereading today', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, options(async () => page([
+    sale('101', { tcg_card_id: 'old-source', sold_at: '2026-10-12T00:00:00' }),
+    sale('102', { tcg_card_id: 'recent-source', sold_at: '2026-12-14T00:00:00' }),
+    sale('103', { tcg_card_id: 'other-source', sold_at: '2026-12-13T00:00:00' }),
+  ])));
+  const state = readState(dir), archive = readFileSync(join(dir, 'observations.jsonl.gz'));
+  delete state.source_head_checks['old-source'];
+  state.source_head_checks['other-source'] = '2026-12-01T14:00:00Z';
+  state.head_checks['1:1'] = '2026-12-15T00:00:00Z';
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  const requests = [], next = new Date('2026-12-15T14:00:00Z');
+  await collectSales(dir, single, { ...options(async params => {
+    requests.push(params.ids); return page();
+  }), now: next, maxRequests: 2, maxUnits: 2, focus: 'refresh', refreshObservedSources: true });
+  assert.deepEqual(requests, ['recent-source', 'old-source']);
+  await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'other-source'); return page();
+  }), now: next, maxRequests: 1, maxUnits: 1, focus: 'refresh', refreshObservedSources: true });
+  assert.deepEqual(readState(dir).progress, state.progress);
+  assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')), archive);
+});
+
+test('a provider refresh cursor from yesterday does not block a new daily head or lose its scope', async t => {
+  const dir = fixture(t), single = products.slice(0, 1);
+  await collectSales(dir, single, options(async () => page([sale()])));
+  await collectSales(dir, single, { ...options(async () => page([sale('456')], 'older-refresh')),
+    now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, maxUnits: 1,
+    focus: 'refresh', refreshObservedSources: true });
+  const before = readState(dir);
+  const result = await collectSales(dir, single, { ...options(async params => {
+    assert.equal(params.ids, 'base1-58'); assert.equal(params.cursor, null);
+    return page([sale('789', { sold_at: '2026-12-15T00:00:00' })]);
+  }), now: new Date('2026-12-16T14:00:00Z'), maxRequests: 1, maxUnits: 1,
+    focus: 'refresh', refreshObservedSources: true });
+  const after = readState(dir);
+  assert.deepEqual(after.batches, before.batches);
+  assert.deepEqual(after.progress, before.progress);
+  assert.equal(result.observations, 3);
+  assert.equal(result.observed_source_heads_queried_today, 1);
+  const batch = Object.values(after.batches)[0];
+  batch.retry_after = '2026-12-18T00:00:00Z';
+  after.head_checks['1:1'] = '2026-12-17T00:00:00Z';
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(after));
+  await collectSales(dir, single, { ...options(async () => {
+    assert.fail('A deferred refresh must not be cloned into a new head.');
+  }), now: new Date('2026-12-17T14:00:00Z'), maxRequests: 1, maxUnits: 1,
+    focus: 'refresh', refreshObservedSources: true });
+  assert.deepEqual(readState(dir).batches, after.batches);
+});
+
 test('provider refresh scopes shrink to the allowance and preserve isolated failures without catalog progress', async t => {
   const dir = fixture(t), single = products.slice(0, 1);
   await collectSales(dir, single, options(async () => page(Array.from({ length: 6 }, (_, i) =>

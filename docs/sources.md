@@ -110,8 +110,11 @@ one already-known card cannot prematurely stop another card's catchup. Deferred
 refresh scopes are not cloned during cooldown. `last_head_query_at` and
 `products_head_queried_today` expose request coverage, not certified sale freshness.
 Refresh-focused CLI runs also read already-observed provider IDs independently
-of catalog aliases, prioritizing never-refreshed and older heads, then newer
-retained sale dates. Their separate scopes preserve historical cursors and native
+of catalog aliases, alternating newer retained sale dates with never-refreshed
+and older heads so recent activity is not starved by the historical backlog.
+Already head-queried identities are not queried again that UTC day. An older
+refresh cursor does not block the next day's head; deferred failures still do.
+Their separate scopes preserve historical cursors and native
 product progress, share the same quota, and never establish canonical matches.
 `observed_source_heads_queried_today` counts those source-identity head checks,
 including identities returned by a catalog first-page read, not complete products.
