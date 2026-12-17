@@ -5,6 +5,10 @@ on:
     - cron: '40 15 * * *'
   workflow_dispatch:
     inputs:
+      publish_only:
+        description: Reconcile retained observations without any eBay API requests
+        type: boolean
+        default: false
       max_requests:
         description: Maximum HTTP requests (1-500; unit ceilings still apply)
         default: '50'
@@ -56,9 +60,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Retain public sale records within the shared monthly allowance
+      - name: Collect sales or reconcile retained product identities
         id: collect
         env:
+          EBAY_SALES_PUBLISH_ONLY: ${{ inputs.publish_only || false }}
           EBAY_SALES_MAX_REQUESTS: ${{ inputs.max_requests || '50' }}
           EBAY_SALES_MAX_UNITS: ${{ inputs.max_units || '50' }}
           EBAY_SALES_MODE: ${{ inputs.mode || 'balanced' }}

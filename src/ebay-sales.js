@@ -195,6 +195,24 @@ export function salesReports(directory, products, state, observations) {
   return coverage;
 }
 
+export function reconcileSalesReports(directory, products) {
+  const state = readJson(join(directory, 'state.json'));
+  if (!state || state.version !== 2 || !state.progress || !state.batches ||
+      !Number.isSafeInteger(state.monthly_units) || state.monthly_units < 0 ||
+      !Number.isSafeInteger(state.monthly_requests) || state.monthly_requests < 0 ||
+      !Array.isArray(products) || !products.length ||
+      !Number.isFinite(Date.parse(state.updated_at))) {
+    throw new Error('Missing or invalid saved sales checkpoint or catalog; refusing to regenerate reports.');
+  }
+  if ((Object.keys(state.query_ids ?? {}).length || Object.keys(state.identity_discovery?.groups ?? {}).length) &&
+      !existsSync(join(directory, 'identity-observations.jsonl.gz'))) {
+    throw new Error('Missing saved identity observations; refusing to discard provenance.');
+  }
+  const raw = gunzipSync(readFileSync(join(directory, 'observations.jsonl.gz'))).toString('utf8').trim();
+  if (!raw) throw new Error('No retained observations; refusing metadata-only reports.');
+  return salesReports(directory, products, state, raw.split('\n').map(line => JSON.parse(line)));
+}
+
 export async function collectSales(directory, products, { maxRequests = 50, maxUnits = 50, batchSize = 50,
   identityRequests = 0, readIdentities, mode = 'balanced', focus = 'discovery', preserveDailyBudget = false,
   refreshObservedSources = false,
@@ -537,7 +555,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (!response.ok) throw new Error(`Catalog download returned HTTP ${response.status}.`);
     const products = readProductCatalog(Buffer.from(await response.arrayBuffer()));
     const maxUnits = Number(process.env.EBAY_SALES_MAX_UNITS ?? 50);
-    console.log(JSON.stringify(await collectSales(resolve('reports/ebay-sales'), products,
+    const directory = resolve('reports/ebay-sales');
+    const coverage = process.env.EBAY_SALES_PUBLISH_ONLY === 'true'
+      ? reconcileSalesReports(directory, products) : await collectSales(directory, products,
       { maxRequests: Number(process.env.EBAY_SALES_MAX_REQUESTS ?? 50),
         maxUnits, batchSize: Math.min(10, Math.max(1, Math.floor(maxUnits / 3))),
         preserveDailyBudget: process.env.GITHUB_EVENT_NAME === 'schedule' || process.env.EBAY_SALES_PRESERVE_DAILY_BUDGET === 'true',
@@ -545,6 +565,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         identityRequests: Number(process.env.EBAY_SALES_IDENTITY_REQUESTS ?? 5),
         focus: process.env.EBAY_SALES_FOCUS && process.env.EBAY_SALES_FOCUS !== 'auto' ? process.env.EBAY_SALES_FOCUS :
           ['discovery', 'backfill', 'refresh'][Math.floor(Date.now() / 86400000) % 3],
-        mode: process.env.EBAY_SALES_MODE ?? 'balanced' }), null, 2));
+        mode: process.env.EBAY_SALES_MODE ?? 'balanced' });
+    console.log(JSON.stringify(coverage, null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

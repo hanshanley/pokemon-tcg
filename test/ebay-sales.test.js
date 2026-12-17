@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { catalogQueue, collectSales, normalizeSales } from '../src/ebay-sales.js';
+import { catalogQueue, collectSales, normalizeSales, reconcileSalesReports } from '../src/ebay-sales.js';
 
 const now = new Date('2026-12-14T14:00:00Z');
 const products = [
@@ -77,6 +77,45 @@ test('pagination resumes with identical scope, retains all actual rows, and neve
   assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')).subarray(0, prefix.length), prefix);
   assert.equal(gunzipSync(readFileSync(join(dir, 'observations.csv.gz'))).toString().trim().split('\n').length, 3);
   assert.equal(result.marketplace_completeness, 'partial_provider_records');
+});
+
+test('report-only reconciliation repairs identities without changing quota, cursors, or archive bytes', async t => {
+  const dir = fixture(t);
+  const before = await collectSales(dir, products, { ...options(async () => page([sale()], 'older')),
+    maxRequests: 1 });
+  assert.equal(before.matched_catalog_products, 1);
+  const archive = readFileSync(join(dir, 'observations.jsonl.gz'));
+  const checkpoint = readFileSync(join(dir, 'state.json'));
+  const corrected = reconcileSalesReports(dir, products.filter(product => product.product_id !== 1));
+  assert.equal(corrected.matched_catalog_products, 0);
+  assert.equal(corrected.observations, 1);
+  assert.equal(corrected.last_successful_sales_read_at, before.last_successful_sales_read_at);
+  assert.deepEqual(readFileSync(join(dir, 'observations.jsonl.gz')), archive);
+  assert.deepEqual(readFileSync(join(dir, 'state.json')), checkpoint);
+  assert.throws(() => reconcileSalesReports(fixture(t), products), /Missing or invalid saved sales checkpoint/);
+  assert.throws(() => reconcileSalesReports(dir, []), /Missing or invalid saved sales checkpoint/);
+  const empty = fixture(t);
+  await collectSales(empty, products.slice(0, 1), options(async () => page()));
+  assert.throws(() => reconcileSalesReports(empty, products), /No retained observations/);
+});
+
+test('report-only reconciliation requires retained identity provenance before rewriting reports', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products, { ...options(async () => page([sale()])), maxRequests: 1 });
+  const state = readState(dir);
+  const files = ['coverage.json', 'observations.csv.gz', 'listings.csv.gz', 'daily.csv',
+    'catalog-coverage.csv.gz', 'query-identities.csv.gz'];
+  const reports = files.map(file => readFileSync(join(dir, file)));
+  for (const identities of [
+    { query_ids: { 1: { id: 'base1-58' } } },
+    { identity_discovery: { groups: { 20: { status: 'complete' } } } },
+  ]) {
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ ...state, ...identities }));
+    const checkpoint = readFileSync(join(dir, 'state.json'));
+    assert.throws(() => reconcileSalesReports(dir, products), /Missing saved identity observations/);
+    assert.deepEqual(files.map(file => readFileSync(join(dir, file))), reports);
+    assert.deepEqual(readFileSync(join(dir, 'state.json')), checkpoint);
+  }
 });
 
 test('query IDs are not canonical matches, empty results remain unknown, and all catalog gaps are downloadable', async t => {

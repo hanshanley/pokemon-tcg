@@ -101,6 +101,10 @@ export function productResolver(products) {
     if (!category || language === 'English' && /\b(?:japanese|jpn|japan)\b/i.test(row.card)) return empty;
     const label = row.card.split('|')[0].trim(), text = ` ${words(label)} `;
     const collector = /\b([A-Z]{0,4}\d{1,4})\s*\/\s*([A-Z]{0,4}\d{1,4})\b/i.exec(label);
+    const graded = /\b(?:PSA|BGS|CGC|SGC)\s*:?\s*(?:10|[0-9](?:\.5)?)\b/i;
+    if (!collector && (/\b(?:empty|box only|sleeves?|dividers?|dice|coins?|counters?|code cards?)\b/i.test(label) ||
+        /#\s*[A-Z]{0,4}\d{1,4}\b/i.test(label) ||
+        (graded.test(row.grade) || graded.test(label)) && !/\bbooster\s+pack\b/i.test(label))) return empty;
     const candidates = collector ? numbered.get(`${category}:${number(`${collector[1]}/${collector[2]}`)}`) ?? [] : sealed;
     let matches = candidates.filter(p => p.category_id === category &&
       p.search_name.split(' ').every(token => text.includes(` ${token} `)) && p.search_set &&

@@ -78,6 +78,23 @@ test('same-number reprints and errors stay separate and sealed products do not r
   assert.equal(ambiguous(row('Pikachu ex Surging Sparks 238/191')).product_match_status, 'ambiguous');
 });
 
+test('graded singles and box contents never become sealed collection matches', () => {
+  const resolve = productResolver([...catalog,
+    product(101, 'Surging Sparks Booster Pack', 'SV08: Surging Sparks'),
+    product(102, 'Celebrations Ultra-Premium Collection', 'Celebrations'),
+    product(103, 'First Partner Illustration Collection (Series 1)', 'First Partner Illustration Collection'),
+  ]);
+  for (const [label, grade] of [
+    ['2021 Pokemon Celebrations Ultra-Premium Collection #4 Charizard PSA 9', 'PSA 9'],
+    ['2026 Pokemon First Partner Illustration Collection Series 1 Rowlet PSA 10', 'PSA 10'],
+    ['Surging Sparks Booster Box Empty Box', 'raw'],
+    ['Surging Sparks Booster Box Card Sleeves', 'raw'],
+  ]) assert.equal(resolve(row(label, grade)).product_id, null);
+  assert.equal(resolve(row('Surging Sparks Booster Box')).product_id, 100);
+  assert.equal(resolve(row('Surging Sparks Booster Pack PSA 10', 'PSA 10')).product_id, 101);
+  assert.equal(resolve(row('Pikachu ex Surging Sparks 238/191 PSA 10', 'PSA 10')).product_id, 590027);
+});
+
 test('product reports flag conflicting listing labels, retain all rows, and expose every catalog gap', t => {
   const directory = mkdtempSync(join(tmpdir(), 'ebay-products-test-'));
   t.after(() => rmSync(directory, { recursive: true }));
