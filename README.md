@@ -28,7 +28,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 6 | Charizard | 974 | 665 |
 | 7 | Meowth | 863 | 654 |
 | 8 | Mew | 857 | 544 |
-| 9 | Suicune | 855 | 132 |
+| 9 | Suicune | 854 | 131 |
 | 10 | Greninja | 805 | 437 |
 
 <!-- END POKEMON LEADERBOARD -->
