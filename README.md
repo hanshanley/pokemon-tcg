@@ -22,9 +22,9 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 12,034 | 4,288 |
 | 2 | Psyduck | 2,276 | 423 |
-| 3 | Eevee | 1,749 | 825 |
+| 3 | Eevee | 1,750 | 826 |
 | 4 | Gengar | 1,089 | 517 |
-| 5 | Mewtwo | 1,019 | 606 |
+| 5 | Mewtwo | 1,020 | 607 |
 | 6 | Mew | 946 | 580 |
 | 7 | Charizard | 920 | 638 |
 | 8 | Victini | 915 | 272 |
