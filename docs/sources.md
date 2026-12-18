@@ -30,6 +30,11 @@ without pretending they identify independent eBay transactions. Source IDs may
 combine editions/variants. A query target is not a verified product match.
 No quantities, paid-price verification or source timezone are supplied.
 
+A single `#collector` label can match a numbered product without its denominator
+only when the card name, set and language identify one catalog product. Grading
+hash labels, competing numbers, and packaging terms outside the card/set names
+do not establish that identity; box contents remain unmatched.
+
 The [current API contract](https://silphcoanalytics.xyz/docs/reference/api-contracts.md)
 and live quota headers report 2,000 monthly public units, despite older wording
 on the [terms page](https://silphcoanalytics.xyz/terms). Reads generally charge per
@@ -62,6 +67,11 @@ the additional December 15 validation responses: documented set and monthly
 MCP tape calls also failed, and the ungrouped monthly REST tape returned HTTP 500.
 Even MCP tool discovery was billed one unit, despite being metadata-only.
 No failed probe is counted as a sale or a resolved product.
+December 18 rechecks billed one unit for both REST bulk resolution and MCP
+`resolve_cards`, despite the latter's free-resolution claim. Global REST sale
+reads without IDs or a set were rejected. The public spec advertises monthly
+Parquet and single-card CSV sale exports, but both require an API key; no
+authenticated bulk export has been verified.
 The zero-cost provider freshness response is retained too. Its eBay date spans
 Pokémon and One Piece together, not a certified Pokémon-only sales cutoff.
 
@@ -160,6 +170,7 @@ intervening transactions.
 | [The Card API](https://www.thecardapi.com/docs) | Cross-market individual records; cursor pagination and `indexed_after` for bulk incremental sync. Public TCGplayer search was verified on November 1. | Public results omit quantities and price-confirmation/currency fields. [Terms](https://www.thecardapi.com/terms) prohibit free-tier persistence and standalone raw redistribution without an agreement. No playground archive was created. |
 | [TCG API](https://tcgapi.dev/use-cases/ebay-sold-prices/) | eBay sold listings with dates, prices, grade/condition and original listing links through `include=ebay_sales`. Bulk prices cover up to 500 cards per request. | API key required for transactions. Bulk summaries are rolling 30-day medians/counts, not daily dollars; do not multiply a median by the count. Quantities and exact timestamps need live validation. |
 | [Hobby Card Index](https://hobbycardindex.com/developers) | Recent sold sales across eBay and other platforms; date, price, grade and listing links. | Paid authenticated API. Its bulk files are price files, not a demonstrated bulk transaction feed. Commercial display/public archives require appropriate rights; no key connected. |
+| [PokeTrace](https://poketrace.com/docs/listings) | eBay sold comps with title, date, price, grade and listing context; documented English, French and German print sales. | Listing access is plan-dependent. Its [standard terms](https://poketrace.com/terms) do not authorize public bulk redistribution; no raw feed connected. |
 | [TCGAPIs](https://tcgapis.com/tcgplayer-api) | Recent individual TCGplayer sales. | Key and credits or a monthly plan; up to 100 recent records. `/full` is a three-day SKU-bucket archive, not individual transactions or exact daily totals. |
 | [SoldComps](https://sold-comps.com/docs) | TCGplayer individual sales by product and public filters. | Its own docs explicitly cap the endpoint at five recent rows on every plan. This does not solve the public-window problem. |
 | [PriceCharting](https://www.pricecharting.com/game/pokemon-base-set/charizard-4) | Dated sold-listing comparisons by marketplace/grade, current valuations and yearly volume. | Displayed rows lack explicit quantities and intraday timestamps. The Prices API/CSV do not supply historical sales. See the [targeted assessment](#pricecharting-targeted-assessment) for mapping, coverage and publication limits. |

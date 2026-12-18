@@ -78,6 +78,37 @@ test('same-number reprints and errors stay separate and sealed products do not r
   assert.equal(ambiguous(row('Pikachu ex Surging Sparks 238/191')).product_match_status, 'ambiguous');
 });
 
+test('hash collector numbers match unique card, set and language identities without a denominator', () => {
+  const resolve = productResolver([...catalog,
+    product(83456, 'Absol ex', 'Power Keepers', '092/108'),
+    product(300, 'Charizard', 'SM Black Star Promos', 'SM60'),
+    product(301, 'Box of Disaster', 'Lost Origin', '154/196'),
+  ]);
+  assert.equal(resolve(row('2007 Pokemon EX Power Keepers Absol ex Holo #92 PSA 9', 'PSA 9')).product_id, 83456);
+  assert.equal(resolve(row('Charizard Base Set Shadowless #004')).product_id, 106999);
+  assert.equal(resolve(row('Charizard SM Black Star Promos #SM60')).product_id, 300);
+  assert.equal(resolve(row('Box of Disaster Lost Origin #154')).product_id, 301);
+  assert.equal(resolve(row('PSA 10 Pokemon Pikachu ex Surging Sparks #238', 'PSA 10')).product_id, 590027);
+  assert.equal(resolve(row('Pikachu ex Super Electric Breaker #132'), 'Japanese').product_id, 200);
+  assert.equal(resolve(row('Pikachu ex Surging Sparks #238 | raw', 'PSA 10')).product_match_status, 'conflicting_grade');
+  const ambiguous = productResolver([...catalog,
+    { ...catalog[0], product_id: 999, name: 'Pikachu ex - 238/200', number: '238/200' },
+  ]);
+  assert.equal(ambiguous(row('Pikachu ex Surging Sparks #238')).product_match_status, 'ambiguous');
+});
+
+test('hash numbers never substitute for card identity or come from grading labels and contents', () => {
+  const resolve = productResolver(catalog);
+  for (const label of ['Pikachu ex Surging Sparks #188', 'Pikachu ex #238',
+    'Charizard Base Set PSA #4', 'Charizard Base Set PSA4 #4', 'Charizard Base Set PSA GEM-MT #4',
+    'Charizard Base Set CGC Pristine #4', 'Charizard Base Set #4 #58',
+    'Charizard Base Set #4 Empty Box', 'Charizard Base Set #4 Card Sleeves',
+    'Charizard Base Set Booster Pack #4', 'Charizard Base Set Gift Box #4',
+    'Pikachu ex Surging Sparks Elite Trainer Box #238', 'Charizard Base Set #4 Card Lot']) {
+    assert.equal(resolve(row(label, 'PSA 9')).product_id, null);
+  }
+});
+
 test('graded singles and box contents never become sealed collection matches', () => {
   const resolve = productResolver([...catalog,
     product(101, 'Surging Sparks Booster Pack', 'SV08: Surging Sparks'),

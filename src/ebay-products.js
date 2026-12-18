@@ -80,7 +80,7 @@ function setWords(value) {
 }
 
 export function productResolver(products) {
-  const numbered = new Map(), sealed = [];
+  const numbered = new Map(), shortNumbered = new Map(), sealed = [];
   for (const product of products) {
     const name = product.name.replace(/\(([^)]+)\)/g, (_, qualifier) =>
       /^(?:Alternate (?:Full )?Art(?: Secret)?|Secret|Full Art|(?:Special )?Illustration Rare|Ultra Rare)$/i
@@ -89,9 +89,11 @@ export function productResolver(products) {
       .replace(/\s*-\s*[A-Z]*\d+\s*\/\s*[A-Z]*\d+\b/gi, '')),
     search_set: setWords(product.set_name) };
     if (product.number) {
-      const key = `${product.category_id}:${number(product.number)}`;
-      if (!numbered.has(key)) numbered.set(key, []);
-      numbered.get(key).push(candidate);
+      for (const [index, value] of [[numbered, product.number], [shortNumbered, String(product.number).split('/')[0]]]) {
+        const key = `${product.category_id}:${number(value)}`;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push(candidate);
+      }
     } else if (/booster|trainer box|collection|deck|tin|case|bundle/i.test(product.name)) sealed.push(candidate);
   }
   return (row, language = 'English') => {
@@ -101,11 +103,15 @@ export function productResolver(products) {
     if (!category || language === 'English' && /\b(?:japanese|jpn|japan)\b/i.test(row.card)) return empty;
     const label = row.card.split('|')[0].trim(), text = ` ${words(label)} `;
     const collector = /\b([A-Z]{0,4}\d{1,4})\s*\/\s*([A-Z]{0,4}\d{1,4})\b/i.exec(label);
+    const hashes = [...label.matchAll(/#\s*([A-Z]{0,4}\d{1,4})\b/gi)];
+    const gradingHash = /\b(?:PSA|BGS|CGC|SGC)\s*:?\s*(?:(?:gem|mint|mt|nm|pristine|perfect|black|label|10|[0-9](?:\.5)?)[\s:-]*){0,4}#/i;
+    const shortCollector = hashes.length === 1 && !gradingHash.test(label) ? hashes[0][1] : null;
     const graded = /\b(?:PSA|BGS|CGC|SGC)\s*:?\s*(?:10|[0-9](?:\.5)?)\b/i;
     if (!collector && (/\b(?:empty|box only|sleeves?|dividers?|dice|coins?|counters?|code cards?)\b/i.test(label) ||
-        /#\s*[A-Z]{0,4}\d{1,4}\b/i.test(label) ||
-        (graded.test(row.grade) || graded.test(label)) && !/\bbooster\s+pack\b/i.test(label))) return empty;
-    const candidates = collector ? numbered.get(`${category}:${number(`${collector[1]}/${collector[2]}`)}`) ?? [] : sealed;
+        !shortCollector && (hashes.length ||
+        (graded.test(row.grade) || graded.test(label)) && !/\bbooster\s+pack\b/i.test(label)))) return empty;
+    const candidates = collector ? numbered.get(`${category}:${number(`${collector[1]}/${collector[2]}`)}`) ?? [] :
+      shortCollector ? shortNumbered.get(`${category}:${number(shortCollector)}`) ?? [] : sealed;
     let matches = candidates.filter(p => p.category_id === category &&
       p.search_name.split(' ').every(token => text.includes(` ${token} `)) && p.search_set &&
       p.search_set.split(' ').every(token => text.includes(` ${token} `)));
@@ -114,7 +120,10 @@ export function productResolver(products) {
     matches = matches.filter(p => specificity(p) === best);
     if (matches.length !== 1) return { ...empty,
       product_match_status: matches.length ? 'ambiguous' : 'unmatched' };
-    const product = matches[0];
+    const product = matches[0], identityText = ` ${product.search_name} ${product.search_set} `;
+    if (!collector && shortCollector && text.split(' ').some(token =>
+      /^(?:box(?:es)?|packs?|decks?|tins?|lots?|bundles?|etbs?)$/.test(token) &&
+      !identityText.includes(` ${token} `))) return empty;
     const grade = /^(PSA|BGS|CGC|SGC)\s+(10|[0-9](?:\.5)?)$/i.exec(row.grade.trim());
     const labelGrade = /\|\s*(PSA|BGS|CGC|SGC)\s+(10|[0-9](?:\.5)?)\s*$/i.exec(row.card);
     if (/\|\s*raw\s*$/i.test(row.card) && grade ||
