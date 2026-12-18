@@ -20,7 +20,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 12,128 | 4,315 |
+| 1 | Pikachu | 12,127 | 4,314 |
 | 2 | Psyduck | 2,276 | 423 |
 | 3 | Eevee | 1,762 | 835 |
 | 4 | Gengar | 1,100 | 525 |
