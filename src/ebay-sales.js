@@ -392,7 +392,10 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     product_ids: [], query_ids: sourceIds.slice(i, i + batchSize), source_refresh: true,
     refresh: true, cursor: null, rows: 0, seen: [],
   });
-  if (focus === 'backfill') pending.sort((a, b) => scopeSize(b) - scopeSize(a));
+  if (focus === 'backfill') {
+    const allowance = Math.min(maxUnits - (state.monthly_units - beforeIdentityUnits), monthlyBudget - state.monthly_units);
+    pending.sort((a, b) => Number(scopeSize(a) > allowance) - Number(scopeSize(b) > allowance) || scopeSize(b) - scopeSize(a));
+  }
   if (focus === 'refresh') pending.sort((a, b) => Number(Boolean(b.refresh)) - Number(Boolean(a.refresh)));
   const lists = mode === 'discover' ? [pending.filter(batch => !batch.cursor), fresh] :
     focus === 'backfill' ? [pending, refresh, fresh] : focus === 'refresh' ? [[...sourceRefresh, ...refresh], fresh, pending] : [fresh, pending, refresh];

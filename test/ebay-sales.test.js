@@ -393,6 +393,24 @@ test('batches retain more than 50 rows and reconcile observed charges instead of
   assert.equal(readState(dir).progress[1000].status, 'batch_scope_read_not_product_verified');
 });
 
+test('backfill chooses an affordable saved scope before new reads when a larger scope cannot fit', async t => {
+  const dir = fixture(t);
+  await collectSales(dir, products.slice(0, 1), options(async () => page([sale()])));
+  const state = readState(dir);
+  const large = { id: 'large', product_ids: [], query_ids: ['large-0', 'large-1', 'large-2'],
+    source_refresh: true, refresh: true, cursor: 'large-cursor', rows: 50, seen: ['large-cursor'] };
+  state.batches = { large, small: { id: 'small', product_ids: [], query_ids: ['small-0', 'small-1'],
+    source_refresh: true, refresh: true, cursor: 'small-cursor', rows: 50, seen: ['small-cursor'] } };
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  await collectSales(dir, products, { ...options(async params => {
+    assert.equal(params.ids, 'small-0,small-1'); assert.equal(params.cursor, 'small-cursor');
+    return page();
+  }), now: new Date('2026-12-15T14:00:00Z'), maxRequests: 1, maxUnits: 2, batchSize: 2, focus: 'backfill' });
+  assert.deepEqual(readState(dir).batches.large, large);
+  assert.equal(readState(dir).batches.small, undefined);
+  assert.deepEqual(readState(dir).progress, state.progress);
+});
+
 test('backfill reserves the full daily budget for a saved scope instead of starving behind metadata and new products', async t => {
   const dir = fixture(t), catalog = Array.from({ length: 50 }, (_, i) => ({ ...products[0], product_id: i + 1000 }));
   await collectSales(dir, catalog, { ...options(async () => page([sale()], 'saved-scope')), batchSize: 50, maxRequests: 1 });

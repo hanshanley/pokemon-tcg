@@ -102,6 +102,8 @@ untraded new releases first. Provider price/activity fields only prioritize
 acquisition; they do not prove an eBay sale. Balanced daily runs rotate
 discovery/backfill/refresh priority, reserving an eligible history scope's full
 unit and request allowance before metadata on backfill-priority days.
+Unaffordable saved scopes remain queued but cannot push affordable backfill
+behind new product reads.
 Active history cursors no longer exclude their products from head refresh.
 Refresh reads have separate cursors and preserve the original history scopes.
 For mixed-card results, refresh continues until every card returning new facts
