@@ -24,12 +24,12 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 2 | Psyduck | 2,291 | 424 |
 | 3 | Eevee | 1,790 | 843 |
 | 4 | Gengar | 1,102 | 527 |
-| 5 | Mewtwo | 1,035 | 613 |
+| 5 | Mewtwo | 1,024 | 611 |
 | 6 | Mew | 950 | 581 |
-| 7 | Charizard | 932 | 649 |
+| 7 | Charizard | 928 | 646 |
 | 8 | Victini | 919 | 276 |
 | 9 | Meowth | 914 | 636 |
-| 10 | Zekrom | 914 | 278 |
+| 10 | Zekrom | 912 | 277 |
 
 <!-- END POKEMON LEADERBOARD -->
 
