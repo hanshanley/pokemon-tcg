@@ -22,13 +22,13 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 7,322 | 3,547 |
 | 2 | Gengar | 1,668 | 562 |
-| 3 | Eevee | 1,419 | 742 |
-| 4 | Mewtwo | 971 | 639 |
+| 3 | Eevee | 1,413 | 740 |
+| 4 | Mewtwo | 968 | 637 |
 | 5 | Mew | 959 | 494 |
-| 6 | Umbreon | 885 | 375 |
-| 7 | Meowth | 780 | 631 |
+| 6 | Umbreon | 884 | 374 |
+| 7 | Meowth | 779 | 630 |
 | 8 | Charizard | 754 | 613 |
-| 9 | Moltres | 668 | 388 |
+| 9 | Moltres | 667 | 387 |
 | 10 | Snorlax | 665 | 413 |
 
 <!-- END POKEMON LEADERBOARD -->
