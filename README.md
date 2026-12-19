@@ -26,9 +26,9 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 4 | Mew | 983 | 497 |
 | 5 | Mewtwo | 978 | 646 |
 | 6 | Umbreon | 890 | 379 |
-| 7 | Meowth | 780 | 631 |
+| 7 | Meowth | 781 | 632 |
 | 8 | Charizard | 761 | 620 |
-| 9 | Moltres | 675 | 394 |
+| 9 | Moltres | 673 | 392 |
 | 10 | Snorlax | 672 | 416 |
 
 <!-- END POKEMON LEADERBOARD -->
