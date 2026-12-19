@@ -1,6 +1,6 @@
 {
   "source": "tcgplayer-daily",
-  "generated_at": "2026-12-19T15:27:35.397Z",
+  "generated_at": "2026-12-19T15:45:31.828Z",
   "sku_buckets": 15435300,
   "units": 9755100,
   "transactions": 6312431,
@@ -12,13 +12,13 @@
   "catalog_source_build": "2026-12-18T20:04:47+0000",
   "sweep": {
     "date_utc": "2026-12-19",
-    "status": "paused",
-    "updated_at": "2026-12-19T15:21:01.793Z",
+    "status": "failed",
+    "updated_at": "2026-12-19T15:39:07.310Z",
     "products_expected": 64185,
-    "products_checked": 43989,
+    "products_checked": 43990,
     "products_with_history": 39632,
     "products_without_history": 4357,
-    "products_failed": 0
+    "products_failed": 1
   },
   "sales_usd": null,
   "reporting_dates": [
