@@ -29,7 +29,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 7 | Meowth | 780 | 631 |
 | 8 | Charizard | 761 | 620 |
 | 9 | Moltres | 675 | 394 |
-| 10 | Snorlax | 671 | 415 |
+| 10 | Snorlax | 672 | 416 |
 
 <!-- END POKEMON LEADERBOARD -->
 
