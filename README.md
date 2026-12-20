@@ -20,13 +20,13 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 7,314 | 3,597 |
+| 1 | Pikachu | 7,298 | 3,586 |
 | 2 | Gengar | 1,349 | 553 |
-| 3 | Meowth | 1,116 | 573 |
-| 4 | Eevee | 890 | 567 |
+| 3 | Meowth | 1,115 | 572 |
+| 4 | Eevee | 889 | 566 |
 | 5 | Mewtwo | 827 | 565 |
 | 6 | Mew | 823 | 561 |
-| 7 | Zoroark | 810 | 238 |
+| 7 | Zoroark | 809 | 237 |
 | 8 | Charizard | 724 | 536 |
 | 9 | Snorlax | 699 | 330 |
 | 10 | Mimikyu | 648 | 332 |
