@@ -25,9 +25,9 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 3 | Meowth | 1,115 | 572 |
 | 4 | Eevee | 889 | 566 |
 | 5 | Mewtwo | 827 | 565 |
-| 6 | Mew | 823 | 561 |
+| 6 | Mew | 821 | 560 |
 | 7 | Zoroark | 809 | 237 |
-| 8 | Charizard | 724 | 536 |
+| 8 | Charizard | 723 | 535 |
 | 9 | Snorlax | 699 | 330 |
 | 10 | Mimikyu | 648 | 332 |
 
