@@ -27,8 +27,8 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 5 | Mewtwo | 827 | 565 |
 | 6 | Mew | 823 | 561 |
 | 7 | Zoroark | 811 | 239 |
-| 8 | Charizard | 725 | 537 |
-| 9 | Snorlax | 709 | 335 |
+| 8 | Charizard | 724 | 536 |
+| 9 | Snorlax | 707 | 333 |
 | 10 | Mimikyu | 649 | 333 |
 
 <!-- END POKEMON LEADERBOARD -->
