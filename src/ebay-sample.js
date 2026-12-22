@@ -73,10 +73,15 @@ export function summarizeSamples(samples) {
 }
 
 function github(path) {
-  return JSON.parse(execFileSync('gh', ['api', path], {
-    encoding: 'utf8', env: { ...process.env, GH_PAGER: 'cat' },
-    timeout: 45_000, maxBuffer: 2_000_000,
-  }));
+  try {
+    return JSON.parse(execFileSync('gh', ['api', path], {
+      encoding: 'utf8', env: { ...process.env, GH_PAGER: 'cat' },
+      timeout: 45_000, maxBuffer: 2_000_000,
+    }));
+  } catch (error) {
+    error.httpStatus = Number(/\(HTTP (\d{3})\)/.exec(error.stderr ?? '')?.[1]);
+    throw error;
+  }
 }
 
 function publicRequest(url, accept) {
@@ -206,9 +211,19 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     throw new Error('Missing public sample revisions.');
   }
   const seen = new Set(samples.map(sample => sample.revision));
+  let mirrorRemoved = false;
   for (const { sha } of commits.slice().reverse()) {
     if (seen.has(sha)) continue;
-    const response = read(`${endpoint}/contents/${path}?ref=${sha}`);
+    let response;
+    try { response = read(`${endpoint}/contents/${path}?ref=${sha}`); }
+    catch (error) {
+      if (error.httpStatus !== 404) throw error;
+      // Path history includes deletion commits, which have no attachment to read.
+      const commit = read(`${endpoint}/commits/${sha}`);
+      if (!commit?.files?.some(file => file.filename === path && file.status === 'removed')) throw error;
+      mirrorRemoved = true;
+      continue;
+    }
     if (response.encoding !== 'base64') throw new Error('Expected a public JSON sample attachment.');
     const rows = normalizeSample(JSON.parse(Buffer.from(response.content, 'base64').toString('utf8')), now);
     samples.push({ revision: sha, rows,
@@ -216,7 +231,7 @@ export function updateSample(directory, read = github, now = new Date(), readPag
     seen.add(sha);
   }
   const mirrorCapture = latestCapture(samples.filter(sample => revisionPattern.test(sample.revision)));
-  if (!mirrorCapture || now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000 ||
+  if (mirrorRemoved || !mirrorCapture || now.getTime() - Date.parse(mirrorCapture) > 30 * 3_600_000 ||
       samples.some(sample => sample.scope === 'public-browse')) {
     const sample = parsePublicSample(readPage(), readRows, samples, undefined, now);
     if (!seen.has(sample.revision) || sample.published_at && !samples.some(previous =>

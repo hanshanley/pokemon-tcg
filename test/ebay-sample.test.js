@@ -83,6 +83,72 @@ test('upstream delays retain new historical samples, label staleness and recover
   assert.equal(recovered.distinct_listings, 1);
 });
 
+test('a deleted mirror attachment falls back to the public page and preserves retained history', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const old = '1'.repeat(40), removed = '2'.repeat(40);
+  const now = new Date('2026-11-19T13:00:00Z');
+  let deleted = false, pageReads = 0;
+  const read = endpoint => {
+    if (endpoint.includes('/commits?')) return (deleted ? [removed, old] : [old]).map(sha => ({ sha }));
+    if (endpoint.endsWith(`/commits/${removed}`)) return { files: [{
+      filename: 'datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc/outputs/77b8757ad9a2/listings-8a836f245cd6/sample.json',
+      status: 'removed',
+    }] };
+    if (endpoint.endsWith(removed)) throw Object.assign(new Error('Not Found'), { httpStatus: 404 });
+    return { encoding: 'base64', content: Buffer.from(JSON.stringify([row])).toString('base64') };
+  };
+  updateSample(dir, read, now);
+  deleted = true;
+  const readPage = () => {
+    pageReads++;
+    return page([{ ...row, item_url: 'https://www.ebay.com/itm/456' }]);
+  };
+  const coverage = updateSample(dir, read, now, readPage);
+  assert.equal(pageReads, 1); // Even a fresh mirror capture must not hide the deletion.
+  assert.equal(coverage.sample_rows, 2);
+  assert.equal(coverage.distinct_listings, 2);
+  assert.deepEqual(updateSample(dir, read, now, readPage), coverage);
+  const samples = JSON.parse(readFileSync(join(dir, 'samples.json')));
+  assert.equal(samples[0].revision, old);
+  assert.equal(samples[0].rows[0].item_id, '123');
+  assert.equal(samples.some(sample => sample.revision === removed), false);
+  assert.match(samples[1].revision, /^jsonify-page:/);
+
+  const files = ['samples.json', 'observations.csv', 'listings.csv', 'daily.csv', 'coverage.json'];
+  const before = files.map(file => readFileSync(join(dir, file), 'utf8'));
+  assert.throws(() => updateSample(dir, read, now, () => '<html>Unavailable</html>'), /complete public listings sample/);
+  assert.deepEqual(files.map(file => readFileSync(join(dir, file), 'utf8')), before);
+});
+
+test('mirror errors are fatal unless a 404 is confirmed as removal of the exact attachment', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const old = '1'.repeat(40), newest = '2'.repeat(40);
+  const now = new Date('2026-11-19T13:00:00Z');
+  const attachment = { encoding: 'base64', content: Buffer.from(JSON.stringify([row])).toString('base64') };
+  updateSample(dir, endpoint => endpoint.includes('/commits?') ? [{ sha: old }] : attachment, now);
+  const files = ['samples.json', 'observations.csv', 'listings.csv', 'daily.csv', 'coverage.json'];
+  const before = files.map(file => readFileSync(join(dir, file), 'utf8'));
+  const filename = 'datasets/ebay-us-pok-mon-sold-listings-9c1de2dcf5cc/outputs/77b8757ad9a2/listings-8a836f245cd6/sample.json';
+  for (const httpStatus of [undefined, 401, 403, 404, 429, 500]) {
+    for (const files of [undefined, [], [{ filename, status: 'modified' }],
+      [{ filename: 'other/sample.json', status: 'removed' }]]) {
+      const failure = Object.assign(new Error('Mirror request failed'), { httpStatus });
+      assert.throws(() => updateSample(dir, endpoint => {
+        if (endpoint.includes('/commits?')) return [{ sha: newest }, { sha: old }];
+        if (endpoint.endsWith(`/commits/${newest}`)) {
+          assert.equal(httpStatus, 404);
+          return { files };
+        }
+        throw failure;
+      }, now, () => { assert.fail('Unverified mirror failure must not use the public page'); }),
+      error => error === failure);
+    }
+  }
+  assert.deepEqual(files.map(file => readFileSync(join(dir, file), 'utf8')), before);
+});
+
 test('a frozen GitHub mirror falls back to fresh public rows with stable provenance and full history', t => {
   const dir = mkdtempSync(join(tmpdir(), 'ebay-sample-test-'));
   t.after(() => rmSync(dir, { recursive: true }));
