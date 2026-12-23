@@ -26,7 +26,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 4 | Mewtwo | 986 | 721 |
 | 5 | Meowth | 933 | 610 |
 | 6 | Pinsir | 888 | 71 |
-| 7 | Charizard | 872 | 696 |
+| 7 | Charizard | 873 | 697 |
 | 8 | Moltres | 794 | 441 |
 | 9 | Oshawott | 710 | 103 |
 | 10 | Mew | 662 | 518 |
