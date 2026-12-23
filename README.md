@@ -22,13 +22,13 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 6,521 | 3,559 |
 | 2 | Eevee | 1,342 | 712 |
-| 3 | Gengar | 1,143 | 615 |
+| 3 | Gengar | 1,140 | 613 |
 | 4 | Mewtwo | 989 | 723 |
 | 5 | Meowth | 953 | 620 |
 | 6 | Pinsir | 888 | 71 |
 | 7 | Charizard | 875 | 699 |
 | 8 | Moltres | 804 | 447 |
-| 9 | Oshawott | 712 | 105 |
+| 9 | Oshawott | 711 | 104 |
 | 10 | Mew | 663 | 519 |
 
 <!-- END POKEMON LEADERBOARD -->
