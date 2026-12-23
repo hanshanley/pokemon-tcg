@@ -16,20 +16,20 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 
 <!-- BEGIN POKEMON LEADERBOARD -->
 
-**2026-12-20** (TCGplayer source date; verified catalog sweep) · ranked by reported units sold.
+**2026-12-21** (TCGplayer source date; verified catalog sweep) · ranked by reported units sold.
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 7,199 | 3,431 |
-| 2 | Gengar | 1,296 | 497 |
-| 3 | Eevee | 1,292 | 794 |
-| 4 | Meowth | 1,171 | 765 |
-| 5 | Mewtwo | 1,066 | 568 |
-| 6 | Umbreon | 920 | 333 |
-| 7 | Snorlax | 862 | 284 |
-| 8 | Mew | 682 | 499 |
-| 9 | Rayquaza | 667 | 273 |
-| 10 | Sylveon | 655 | 317 |
+| 1 | Pikachu | 6,661 | 3,599 |
+| 2 | Eevee | 1,356 | 724 |
+| 3 | Gengar | 1,148 | 620 |
+| 4 | Mewtwo | 1,011 | 731 |
+| 5 | Meowth | 976 | 630 |
+| 6 | Charizard | 899 | 721 |
+| 7 | Pinsir | 891 | 74 |
+| 8 | Moltres | 820 | 452 |
+| 9 | Oshawott | 721 | 109 |
+| 10 | Zapdos | 675 | 309 |
 
 <!-- END POKEMON LEADERBOARD -->
 
