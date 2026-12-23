@@ -25,11 +25,11 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 3 | Gengar | 1,146 | 618 |
 | 4 | Mewtwo | 1,011 | 731 |
 | 5 | Meowth | 958 | 624 |
-| 6 | Charizard | 898 | 720 |
+| 6 | Charizard | 897 | 719 |
 | 7 | Pinsir | 891 | 74 |
 | 8 | Moltres | 819 | 451 |
 | 9 | Oshawott | 715 | 108 |
-| 10 | Zapdos | 676 | 310 |
+| 10 | Zapdos | 675 | 309 |
 
 <!-- END POKEMON LEADERBOARD -->
 
