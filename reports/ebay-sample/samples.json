@@ -968402,5 +968402,15 @@
     "source_rows": 34142,
     "first_page_hash": "f4aed63d33a23df6ce03c7902e90a9c866974cf4413d9dd85b71ee588d9cab7b",
     "row_keys_provided": false
+  },
+  {
+    "revision": "jsonify-page:41:4dfff9db92aaef205cb60edb536edba556d94ed4d26e522c478d83e70db540b3",
+    "rows": [],
+    "published_at": "2026-12-23T09:01:35.612Z",
+    "capture_timestamps_complete": false,
+    "scope": "public-browse",
+    "source_rows": 34142,
+    "first_page_hash": "bc773f87ac7f0d5679da8c2d6d80eba0a7899bbedc07bbbe79b756f401bd2d63",
+    "row_keys_provided": false
   }
 ]
