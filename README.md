@@ -24,7 +24,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 2 | Gengar | 2,401 | 786 |
 | 3 | Eevee | 2,075 | 1,026 |
 | 4 | Mewtwo | 1,397 | 580 |
-| 5 | Mimikyu | 1,176 | 319 |
+| 5 | Mimikyu | 1,174 | 317 |
 | 6 | Charizard | 1,033 | 655 |
 | 7 | Meowth | 956 | 695 |
 | 8 | Snorlax | 887 | 375 |
