@@ -29,7 +29,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 7 | Snorlax | 713 | 334 |
 | 8 | Palkia | 704 | 237 |
 | 9 | Charizard | 702 | 495 |
-| 10 | Umbreon | 637 | 314 |
+| 10 | Umbreon | 634 | 313 |
 
 <!-- END POKEMON LEADERBOARD -->
 
