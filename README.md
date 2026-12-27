@@ -27,7 +27,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 5 | Gengar | 965 | 608 |
 | 6 | Charizard | 870 | 615 |
 | 7 | Meowth | 827 | 682 |
-| 8 | Diglett | 808 | 95 |
+| 8 | Diglett | 807 | 94 |
 | 9 | Mimikyu | 769 | 256 |
 | 10 | Snorlax | 720 | 406 |
 
