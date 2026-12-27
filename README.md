@@ -28,7 +28,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 6 | Charizard | 871 | 616 |
 | 7 | Meowth | 827 | 682 |
 | 8 | Diglett | 808 | 95 |
-| 9 | Mimikyu | 773 | 258 |
+| 9 | Mimikyu | 772 | 257 |
 | 10 | Snorlax | 720 | 406 |
 
 <!-- END POKEMON LEADERBOARD -->
