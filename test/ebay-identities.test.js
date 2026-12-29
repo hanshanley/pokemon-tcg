@@ -30,6 +30,30 @@ function fixture(t) {
   t.after(() => rmSync(dir, { recursive: true })); return dir;
 }
 
+test('a six-unit scheduled pass can recover from a failed sales request after identity discovery', async t => {
+  const dir = fixture(t);
+  const catalog = Array.from({ length: 6 }, (_, i) => ({
+    ...products[0], group_id: i + 1, product_id: i + 100, set_name: `Set ${i}`,
+  }));
+  const calls = [];
+  const result = await collectSales(dir, catalog, {
+    ...options, mode: 'balanced', preserveDailyBudget: true, maxUnits: 6, maxRequests: 6,
+    identityRequests: 5, batchSize: 10, readIdentities: async params => search(params, []),
+    read: async params => {
+      calls.push(params.ids);
+      return calls.length === 1 ? { status: 500 } : sales([]);
+    },
+  });
+  assert.equal(result.monthly_reserved_units, 6);
+  assert.equal(result.monthly_requests, 6);
+  assert.equal(result.source_errors_in_last_run, 1);
+  assert.equal(new Set(calls).size, 3);
+  const state = JSON.parse(readFileSync(join(dir, 'state.json')));
+  const [failed] = Object.values(state.batches);
+  assert.deepEqual(failed.query_ids, [calls[0]]);
+  assert.ok(failed.retry_after);
+});
+
 test('set-wide identities recover Japanese queries without treating query targets as listing matches', async t => {
   const dir = fixture(t);
   const result = await collectSales(dir, products, { ...options, identityRequests: 1,

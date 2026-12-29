@@ -295,12 +295,14 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
     ...Object.values(state.batches).filter(batch =>
       (!batch.retry_after || Date.parse(batch.retry_after) <= now.getTime()) && scopeSize(batch) <= available)
       .map(scopeSize)) : 0;
-  const salesReservation = Math.max(backfillReservation, Number(preserveDailyBudget && maxUnits > 0));
+  // Leave room for independent sales reads up to the three-failure cutoff.
+  const pacedReads = preserveDailyBudget ? Math.min(3, maxRequests, available) : 0;
+  const salesReservation = Math.max(backfillReservation, pacedReads);
   let identityFailure;
   if (identityRequests && state.monthly_units < monthlyBudget) {
     try {
       await discoverQueryIdentities(directory, products, state, {
-        maxRequests: Math.min(identityRequests, maxRequests - Number(salesReservation > 0)),
+        maxRequests: Math.min(identityRequests, maxRequests - Math.max(pacedReads, Number(backfillReservation > 0))),
         maxUnits: maxUnits - salesReservation,
         now, read: readIdentities, wait, deadline, checkpoint: () => saveJson(statePath, state),
       });
@@ -308,6 +310,12 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       if (error.fatal || [401, 403, 429].includes(error.status)) identityFailure = error;
       else console.warn(error.message);
     }
+  }
+  // Size only new batches against the actual post-discovery budget. Saved cursors
+  // must keep their original query scope.
+  if (pacedReads > 1) {
+    const salesUnits = available - (state.monthly_units - beforeIdentityUnits);
+    batchSize = Math.min(batchSize, Math.max(1, Math.floor(salesUnits / pacedReads)));
   }
   const allBatches = Object.values(state.batches);
   const nativeFallbackInputs = new Set(allBatches.filter(batch => batch.native_fallback)
