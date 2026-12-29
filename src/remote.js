@@ -7,7 +7,8 @@ import { syncCatalog } from './catalog.js';
 import { historyBrowser, syncVolume } from './volume.js';
 
 export function retryFailedJobs(store, date) {
-  return store.db.prepare(`UPDATE volume_jobs SET status='pending',attempts=0,warning=''
+  // Keep failures visible and first in the queue until revalidation succeeds.
+  return store.db.prepare(`UPDATE volume_jobs SET attempts=0
     WHERE date_utc=? AND status='failed'`).run(date).changes;
 }
 
@@ -85,7 +86,8 @@ export async function collectRemote(store, {
                     .run(queueDate,id);
                   requests++;
                   const response = await transport.fetchHistory(id);
-                  if (!(response.status >= 500 && response.status <= 599) || retry >= 2 || attempts + retry >= 3 ||
+                  const retryable = response.status === 499 || (response.status >= 500 && response.status <= 599);
+                  if (!retryable || retry >= 2 || attempts + retry >= 3 ||
                       requests >= remaining || signal?.aborted) return response;
                   log(`History HTTP ${response.status} for product ${id}; retry ${retry + 1}/2 within the pass request budget.`);
                   await pause(retry === 0 ? 5000 : 15000);

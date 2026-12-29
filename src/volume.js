@@ -200,7 +200,8 @@ export async function syncVolume(store, {
   const jobs = store.db.prepare(`SELECT j.product_id FROM volume_jobs j
     JOIN catalog_products c ON c.product_id=j.product_id
     WHERE j.date_utc=? AND c.is_current=1 AND j.status IN ('pending','failed') AND j.attempts<3
-    ORDER BY CASE WHEN j.status='pending' THEN j.fetched_at END IS NOT NULL,
+    ORDER BY j.status='failed' DESC,
+      CASE WHEN j.status='pending' THEN j.fetched_at END IS NOT NULL,
       CASE WHEN j.status='pending' THEN j.fetched_at END,
       c.category_id,c.product_id LIMIT ?`).all(date, limit);
   progress('running');

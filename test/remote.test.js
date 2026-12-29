@@ -340,6 +340,29 @@ test('gateway retries remain in one session and cannot exceed the pass request c
   assert.deepEqual(calls, [1,1,1,2]);
 });
 
+test('a saved failure gets the next bounded pass and HTTP 499 retries within the remaining budget', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.close());
+  store.db.exec(`INSERT INTO catalog_products VALUES
+    (478423,3,604,'Set','Card','','','','','[]','','build',1);`);
+  const calls = [], waits = [];
+  const options = { refreshCatalog: async () => {}, log: () => {},
+    requestPause: async () => {}, pause: async delay => waits.push(delay),
+    createTransport: async () => ({ close: async () => {}, fetchHistory: async id => {
+      calls.push(id);
+      return { status: calls.length < 3 ? 499 : 200, body: { count: 0 } };
+    } }) };
+  assert.equal((await collectRemote(store, { ...options, limit: 1 })).products_failed, 1);
+  store.db.exec(`INSERT INTO catalog_products VALUES
+    (1,3,604,'Set','Other','','','','','[]','','build',1);`);
+  const state = await collectRemote(store, { ...options, limit: 2 });
+  assert.deepEqual(calls, [478423, 478423, 478423]);
+  assert.deepEqual(waits, [5000]);
+  assert.equal(state.products_failed, 0);
+  assert.equal(state.products_checked, 1);
+  assert.equal(state.status, 'paused');
+});
+
 test('exhausted server retries remain failed instead of looping forever', async t => {
   const store = new Store(':memory:');
   t.after(() => store.close());
@@ -490,7 +513,7 @@ test('explicit failed-product repair resets only the requested date and preserve
   assert.equal(retryFailedJobs(store,'2026-11-16'),1);
   assert.deepEqual(store.db.prepare('SELECT status,attempts FROM volume_jobs ORDER BY date_utc,product_id')
     .all().map(row => ({ ...row })), [
-    { status: 'failed', attempts: 3 }, { status: 'pending', attempts: 0 }, { status: 'success', attempts: 1 },
+    { status: 'failed', attempts: 3 }, { status: 'failed', attempts: 0 }, { status: 'success', attempts: 1 },
   ]);
 });
 
