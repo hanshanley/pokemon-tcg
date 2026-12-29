@@ -22,7 +22,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | ---: | --- | ---: | ---: |
 | 1 | Pikachu | 9,157 | 4,630 |
 | 2 | Eevee | 1,686 | 913 |
-| 3 | Meowth | 1,356 | 1,008 |
+| 3 | Meowth | 1,355 | 1,007 |
 | 4 | Gengar | 1,343 | 765 |
 | 5 | Mewtwo | 1,034 | 687 |
 | 6 | Umbreon | 906 | 453 |
