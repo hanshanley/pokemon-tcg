@@ -363,6 +363,39 @@ test('a saved failure gets the next bounded pass and HTTP 499 retries within the
   assert.equal(state.status, 'paused');
 });
 
+test('exhausted HTTP 499 gets one delayed check across public checkpoints', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'pokemon-499-'));
+  t.after(() => rmSync(directory, { recursive: true }));
+  for (const recovered of [true, false]) {
+    const source = join(directory, `source-${recovered}.sqlite`);
+    const saved = join(directory, `saved-${recovered}.sqlite`);
+    const store = new Store(source);
+    store.db.exec(`INSERT INTO catalog_products VALUES
+      (633017,3,604,'Set','Card','','','','','[]','','build',1)`);
+    let calls = 0, time = Date.parse('2026-12-30T02:35:00Z');
+    const options = { limit: 10, now: () => new Date(time), refreshCatalog: async () => {},
+      requestPause: async () => {}, pause: async () => {}, log: () => {},
+      createTransport: async () => ({ close: async () => {}, fetchHistory: async () =>
+        ({ status: ++calls === 4 && recovered ? 200 : 499, body: { count: 0 } }) }) };
+    try {
+      assert.equal((await collectRemote(store, options)).status, 'partial');
+      assert.equal(calls, 3);
+    } finally { store.close(); }
+    publicCheckpoint(source, saved);
+    const restored = new Store(saved);
+    try {
+      time += 59 * 60000;
+      assert.equal((await collectRemote(restored, options)).products_failed, 1);
+      assert.equal(calls, 3);
+      time += 60000;
+      assert.equal((await collectRemote(restored, options)).status, recovered ? 'complete' : 'partial');
+      time += 3600000;
+      assert.equal((await collectRemote(restored, options)).products_failed, recovered ? 0 : 1);
+      assert.equal(calls, 4);
+    } finally { restored.close(); }
+  }
+});
+
 test('exhausted server retries remain failed instead of looping forever', async t => {
   const store = new Store(':memory:');
   t.after(() => store.close());

@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Store, retainVolumeRunScopes } from './store.js';
 import { syncCatalog } from './catalog.js';
-import { historyBrowser, syncVolume } from './volume.js';
+import { delayed499, historyBrowser, syncVolume } from './volume.js';
 
 export function retryFailedJobs(store, date) {
   // Keep failures visible and first in the queue until revalidation succeeds.
@@ -35,9 +35,11 @@ export function publicCheckpoint(source, destination) {
         CASE WHEN status IN ('running','failed') THEN 'paused' ELSE status END,
         products_expected,products_checked,products_with_history,products_without_history,
         products_failed,'' FROM original.volume_runs;
-      INSERT INTO volume_jobs SELECT date_utc,product_id,status,attempts,fetched_at,buckets,''
-        FROM original.volume_jobs;
     `);
+    // Publish only the fixed retry marker, never raw diagnostics.
+    target.db.prepare(`INSERT INTO volume_jobs SELECT date_utc,product_id,status,attempts,fetched_at,buckets,
+      CASE WHEN status='failed' AND attempts=3 AND warning=? THEN warning ELSE '' END
+      FROM original.volume_jobs`).run(delayed499);
     for (const table of ['daily_sale_prices', 'price_checks', 'volume_export_days', 'volume_run_products']) {
       if (target.db.prepare('SELECT 1 FROM original.sqlite_master WHERE type=? AND name=?')
         .get('table',table)) target.db.exec(`INSERT INTO ${table} SELECT * FROM original.${table}`);

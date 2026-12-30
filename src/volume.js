@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { syncCatalog } from './catalog.js';
 
+export const delayed499 = 'retry_http_499';
+
 const singleConditions = new Set([
   'Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged',
 ]);
@@ -197,13 +199,19 @@ export async function syncVolume(store, {
       WHERE date_utc=?`).run(date, status, now().toISOString(), warning, status, now().toISOString(), date);
     return store.db.prepare('SELECT * FROM volume_runs WHERE date_utc=?').get(date);
   };
-  const jobs = store.db.prepare(`SELECT j.product_id FROM volume_jobs j
+  // Three quick 499s can outlast the browser session. Allow one later read
+  // without resetting attempts or treating the failed product as checked successfully.
+  const retryBefore = new Date(Date.parse(started) - 3600000).toISOString();
+  const eligible = `j.date_utc=? AND c.is_current=1 AND (
+    (j.status IN ('pending','failed') AND j.attempts<3) OR
+    (j.status='failed' AND j.attempts=3 AND j.warning=? AND j.fetched_at<=?))`;
+  const jobs = store.db.prepare(`SELECT j.product_id,j.attempts FROM volume_jobs j
     JOIN catalog_products c ON c.product_id=j.product_id
-    WHERE j.date_utc=? AND c.is_current=1 AND j.status IN ('pending','failed') AND j.attempts<3
+    WHERE ${eligible}
     ORDER BY j.status='failed' DESC,
       CASE WHEN j.status='pending' THEN j.fetched_at END IS NOT NULL,
       CASE WHEN j.status='pending' THEN j.fetched_at END,
-      c.category_id,c.product_id LIMIT ?`).all(date, limit);
+      c.category_id,c.product_id LIMIT ?`).all(date, delayed499, retryBefore, limit);
   progress('running');
   let consecutiveFailures = 0;
   try {
@@ -224,13 +232,16 @@ export async function syncVolume(store, {
         consecutiveFailures = 0;
       } catch (error) {
         if (['HISTORY_TRANSPORT','HISTORY_REQUEST_LIMIT'].includes(error.code)) {
-          store.db.prepare(`UPDATE volume_jobs SET status='pending',attempts=attempts-1,fetched_at=?,warning=?
-            WHERE date_utc=? AND product_id=?`).run(now().toISOString(), error.message, date, job.product_id);
+          const delayed = job.attempts === 3;
+          store.db.prepare(`UPDATE volume_jobs SET status=?,attempts=attempts-1,fetched_at=?,warning=?
+            WHERE date_utc=? AND product_id=?`).run(delayed ? 'failed' : 'pending', now().toISOString(),
+              delayed ? delayed499 : error.message, date, job.product_id);
           log(`History transport unavailable for product ${job.product_id}: ${error.message}`);
           throw error;
         }
         store.db.prepare(`UPDATE volume_jobs SET status='failed',fetched_at=?,warning=?
-          WHERE date_utc=? AND product_id=?`).run(now().toISOString(), error.message, date, job.product_id);
+          WHERE date_utc=? AND product_id=?`).run(now().toISOString(),
+            error.status === 499 ? delayed499 : error.message, date, job.product_id);
         log(`History unavailable for product ${job.product_id}: ${error.message}`);
         consecutiveFailures++;
         if ([401, 403, 429].includes(error.status) || consecutiveFailures >= 3) throw error;
@@ -243,7 +254,7 @@ export async function syncVolume(store, {
     const state = progress('paused');
     const unfinished = store.db.prepare(`SELECT count(*) AS n FROM volume_jobs j
       JOIN catalog_products c ON c.product_id=j.product_id
-      WHERE j.date_utc=? AND c.is_current=1 AND j.status IN ('pending','failed') AND j.attempts<3`).get(date).n;
+      WHERE ${eligible}`).get(date, delayed499, retryBefore).n;
     const result = progress(unfinished ? 'paused' : state.products_failed ? 'partial' : 'complete');
     if (result.status === 'complete') store.db.prepare(`INSERT INTO volume_run_products
       SELECT ?,json_group_array(product_id) FROM catalog_products WHERE is_current=1
