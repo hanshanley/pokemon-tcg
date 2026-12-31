@@ -24,8 +24,8 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 2 | Meowth | 1,828 | 863 |
 | 3 | Charmander | 1,587 | 512 |
 | 4 | Sylveon | 1,498 | 446 |
-| 5 | Eevee | 1,261 | 924 |
-| 6 | Gengar | 1,080 | 564 |
+| 5 | Eevee | 1,260 | 923 |
+| 6 | Gengar | 1,079 | 563 |
 | 7 | Mewtwo | 1,078 | 736 |
 | 8 | Moltres | 1,068 | 560 |
 | 9 | Articuno | 1,054 | 468 |
