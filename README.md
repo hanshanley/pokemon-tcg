@@ -20,16 +20,16 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 
 | Rank | Pokemon | Units sold | Reported transactions |
 | ---: | --- | ---: | ---: |
-| 1 | Pikachu | 8,372 | 4,587 |
+| 1 | Pikachu | 8,371 | 4,586 |
 | 2 | Meowth | 1,820 | 858 |
 | 3 | Charmander | 1,579 | 505 |
-| 4 | Sylveon | 1,497 | 445 |
-| 5 | Eevee | 1,240 | 913 |
+| 4 | Sylveon | 1,496 | 444 |
+| 5 | Eevee | 1,236 | 911 |
 | 6 | Gengar | 1,079 | 563 |
 | 7 | Mewtwo | 1,069 | 730 |
-| 8 | Moltres | 1,067 | 559 |
+| 8 | Moltres | 1,065 | 557 |
 | 9 | Articuno | 1,050 | 464 |
-| 10 | Greninja | 1,027 | 510 |
+| 10 | Greninja | 1,026 | 509 |
 
 <!-- END POKEMON LEADERBOARD -->
 
