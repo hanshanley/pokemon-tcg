@@ -28,8 +28,8 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 6 | Gengar | 1,279 | 641 |
 | 7 | Mewtwo | 1,182 | 818 |
 | 8 | Mew | 1,112 | 776 |
-| 9 | Articuno | 1,095 | 508 |
-| 10 | Moltres | 1,085 | 597 |
+| 9 | Articuno | 1,096 | 509 |
+| 10 | Moltres | 1,086 | 598 |
 
 <!-- END POKEMON LEADERBOARD -->
 
