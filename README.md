@@ -29,7 +29,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 7 | Mewtwo | 1,182 | 818 |
 | 8 | Mew | 1,112 | 776 |
 | 9 | Articuno | 1,096 | 509 |
-| 10 | Moltres | 1,086 | 598 |
+| 10 | Moltres | 1,085 | 597 |
 
 <!-- END POKEMON LEADERBOARD -->
 
