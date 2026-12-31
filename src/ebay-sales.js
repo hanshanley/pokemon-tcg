@@ -443,7 +443,10 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         if (response.quotaCost > reserved) throw new Error('Provider billed more identities than the reserved batch scope.');
       }
       if (response.status === 429) { state.stop_reason = 'provider_rate_or_quota_limit'; break; }
-      if ([500, 502, 503, 504].includes(response.status)) {
+      // A rejected continuation says nothing about the validity of the individual
+      // IDs. Keep the original cursor and scope intact while other batches run.
+      const rejectedContinuation = response.status === 400 && Boolean(batch.cursor);
+      if (rejectedContinuation || [500, 502, 503, 504].includes(response.status)) {
         consecutiveErrors++; sourceErrors++;
         if (!batch.cursor && !batch.rows && reserved > 1) {
           const middle = Math.ceil(reserved / 2);
@@ -464,7 +467,11 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           queue.splice(Math.min(1, queue.length), 0, ...children);
         } else {
           batch.error_status = response.status;
-          batch.retry_after = new Date(now.getTime() + 6 * 3600000).toISOString();
+          const cooldown = rejectedContinuation ? 7 * 86400000 : 6 * 3600000;
+          batch.retry_after = new Date(now.getTime() + cooldown).toISOString();
+          if (rejectedContinuation) {
+            console.warn(`HTTP 400 resuming ${batch.id}. Saved cursor retained until retry after ${batch.retry_after}.`);
+          }
           if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, { status: 'source_error_retry_pending' });
         }
         if (!batch.cursor && !batch.rows) {
@@ -482,6 +489,9 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         }
         saveJson(statePath, state);
         if (consecutiveErrors >= 3) throw new Error('Three consecutive sales scopes failed upstream; pending work was retained.');
+        if (Number.isFinite(response.quotaRemaining) && response.quotaRemaining <= 0) {
+          state.stop_reason = 'provider_rate_or_quota_limit'; break;
+        }
         if (queue.length && requests < maxRequests) await wait(1000);
         continue;
       }

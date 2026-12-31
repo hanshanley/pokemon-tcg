@@ -299,6 +299,33 @@ test('provider refresh scopes shrink to the allowance and preserve isolated fail
   assert.equal(readState(dir).monthly_units, 4);
 });
 
+test('a rejected backfill cursor keeps its scope and history while other reads use the refunded budget', async t => {
+  const dir = fixture(t);
+  const catalog = Array.from({ length: 9 }, (_, i) => ({ ...products[0], product_id: 100 + i }));
+  await collectSales(dir, catalog, { ...options(async () => page([sale()], 'saved')),
+    batchSize: 5, maxRequests: 1 });
+  const state = readState(dir), [saved] = Object.values(state.batches);
+  state.monthly_units = 1795;
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
+  const calls = [];
+  const result = await collectSales(dir, catalog, {
+    ...options(async params => {
+      calls.push(params);
+      return params.cursor ? { status: 400, quotaCost: 1 } : page([sale(params.ids)]);
+    }),
+    now: new Date('2026-12-31T21:30:00Z'), batchSize: 10, preserveDailyBudget: true, focus: 'backfill',
+  });
+  assert.equal(calls[0].ids, saved.query_ids.join(','));
+  assert.equal(calls.filter(p => p.cursor).length, 1);
+  assert.equal(result.monthly_reserved_units, 1800);
+  assert.equal(result.source_errors_in_last_run, 1);
+  assert.equal(result.observations, 5);
+  const deferred = readState(dir).batches[saved.id];
+  assert.deepEqual(deferred, { ...saved, error_status: 400, retry_after: '2027-01-07T21:30:00.000Z' });
+  assert.equal(result.pending_cursors, 1);
+  assert.equal(result.products_with_unmapped_query_ids, 0);
+});
+
 test('explicitly unmapped products do not block collection and are not falsely reported as zero sales', async t => {
   const dir = fixture(t);
   const result = await collectSales(dir, products, options(async params => params.ids === '1' ? {
