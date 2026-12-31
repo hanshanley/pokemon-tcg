@@ -62,13 +62,14 @@ test('normalization preserves unknown variants and rejects non-sales, bad dates,
 test('pagination resumes with identical scope, retains all actual rows, and never overwrites archive history', async t => {
   const dir = fixture(t), single = products.slice(0, 1);
   let result = await collectSales(dir, single, { ...options(async params => {
-    assert.equal(params.cursor, null); return page([sale()], 'opaque cursor');
+    assert.deepEqual(params, { ids: '1', marketplace: 'ebay', limit: '50', cursor: null });
+    return page([sale()], 'opaque cursor');
   }), maxRequests: 1 });
   assert.equal(result.pending_cursors, 1);
   const prefix = readFileSync(join(dir, 'observations.jsonl.gz'));
   result = await collectSales(dir, single, { ...options(async params => {
     assert.equal(params.cursor, 'opaque cursor');
-    assert.equal(params.ids, '1'); assert.equal(params.source, 'ebay'); assert.equal(params.limit, '50');
+    assert.equal(params.ids, '1'); assert.equal(params.marketplace, 'ebay'); assert.ok(!('source' in params)); assert.equal(params.limit, '50');
     return page([sale('456')]);
   }), maxRequests: 1 });
   assert.equal(result.observations, 2);
@@ -299,31 +300,17 @@ test('provider refresh scopes shrink to the allowance and preserve isolated fail
   assert.equal(readState(dir).monthly_units, 4);
 });
 
-test('a rejected backfill cursor keeps its scope and history while other reads use the refunded budget', async t => {
+test('a retired filter reports its replacement and preserves the original cursor', async t => {
   const dir = fixture(t);
-  const catalog = Array.from({ length: 9 }, (_, i) => ({ ...products[0], product_id: 100 + i }));
-  await collectSales(dir, catalog, { ...options(async () => page([sale()], 'saved')),
-    batchSize: 5, maxRequests: 1 });
-  const state = readState(dir), [saved] = Object.values(state.batches);
-  state.monthly_units = 1795;
-  writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
-  const calls = [];
-  const result = await collectSales(dir, catalog, {
-    ...options(async params => {
-      calls.push(params);
-      return params.cursor ? { status: 400, quotaCost: 1 } : page([sale(params.ids)]);
-    }),
-    now: new Date('2026-12-31T21:30:00Z'), batchSize: 10, preserveDailyBudget: true, focus: 'backfill',
-  });
-  assert.equal(calls[0].ids, saved.query_ids.join(','));
-  assert.equal(calls.filter(p => p.cursor).length, 1);
-  assert.equal(result.monthly_reserved_units, 1800);
-  assert.equal(result.source_errors_in_last_run, 1);
-  assert.equal(result.observations, 5);
-  const deferred = readState(dir).batches[saved.id];
-  assert.deepEqual(deferred, { ...saved, error_status: 400, retry_after: '2027-01-07T21:30:00.000Z' });
-  assert.equal(result.pending_cursors, 1);
-  assert.equal(result.products_with_unmapped_query_ids, 0);
+  await collectSales(dir, products, { ...options(async () => page([sale()], 'saved')), maxRequests: 1 });
+  const before = readState(dir);
+  await assert.rejects(collectSales(dir, products, {
+    ...options(async () => ({ status: 400, quotaCost: 1, payload: { contract: 'error.v1',
+      error: { code: 'invalid_query', details: { param: 'source', replacement: 'marketplace' } } } })),
+    focus: 'backfill',
+  }), /HTTP 400.*marketplace instead of source/);
+  assert.deepEqual(readState(dir).batches, before.batches);
+  assert.equal(readState(dir).monthly_units, before.monthly_units + 1);
 });
 
 test('explicitly unmapped products do not block collection and are not falsely reported as zero sales', async t => {

@@ -22,7 +22,7 @@ provider cards, canonical listing-title matches, unlinked records, unmapped quer
 IDs and pagination backlog. All retained observations, including corrections
 and records without listing URLs, are downloadable, not just coverage metadata.
 
-The intentionally keyless REST endpoint is `/api/v3/sales?ids=<comma-separated-tcgplayer-ids>&source=ebay&limit=50`.
+The intentionally keyless REST endpoint is `/api/v3/sales?ids=<comma-separated-tcgplayer-ids>&marketplace=ebay&limit=50`.
 It returns `sales.v2`, listing titles/links where available, provider sale/card
 IDs, source timestamps, nullable reported USD prices and grading/printing fields.
 Some eBay-labelled rows have `pricecharting:` IDs; those identities are retained

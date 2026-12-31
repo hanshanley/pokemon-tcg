@@ -167,7 +167,7 @@ export function salesReports(directory, products, state, observations) {
     stop_reason: state.stop_reason, marketplace_completeness: 'partial_provider_records',
     source_timezone: 'Not reported; source_sold_at is preserved without assuming UTC.',
     notes: ['All current English/Japanese catalog IDs, including sealed, trainer and energy products, are queued; source support is not guaranteed.',
-      'Reads use the provider default public tape and source=ebay. Date-filtered and set-wide API reads failed live validation and are not used. No unlimited-history or all-country coverage is asserted.',
+      'Reads use the provider default public tape and marketplace=ebay. Date-filtered and set-wide API reads failed live validation and are not used. No unlimited-history or all-country coverage is asserted.',
       'No rows can mean unsupported identity or missing coverage, never certified zero sales.',
       'Batch responses can silently omit unresolved query IDs. A read batch is not evidence that every requested product was resolved; unmapped IDs do not prove unsupported products.',
       'Verified query aliases use provider language, set and unique collector number; they recover acquisition IDs, not independently verified listing-product matches.',
@@ -436,17 +436,14 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
       if (!batch.refresh) for (const [i, id] of batch.product_ids.entries()) recordProgress(batch, i, {
         batch_id: batch.id, status: 'query_pending', checked_at: state.progress[id]?.checked_at ?? now.toISOString() });
       state.updated_at = now.toISOString(); saveJson(statePath, state);
-      const response = await read({ ids: batch.query_ids.join(','), source: 'ebay', limit: '50', cursor: batch.cursor });
+      const response = await read({ ids: batch.query_ids.join(','), marketplace: 'ebay', limit: '50', cursor: batch.cursor });
       if (Number.isSafeInteger(response.quotaCost) && response.quotaCost >= 0) {
         units += response.quotaCost - reserved; state.monthly_units += response.quotaCost - reserved;
         saveJson(statePath, state);
         if (response.quotaCost > reserved) throw new Error('Provider billed more identities than the reserved batch scope.');
       }
       if (response.status === 429) { state.stop_reason = 'provider_rate_or_quota_limit'; break; }
-      // A rejected continuation says nothing about the validity of the individual
-      // IDs. Keep the original cursor and scope intact while other batches run.
-      const rejectedContinuation = response.status === 400 && Boolean(batch.cursor);
-      if (rejectedContinuation || [500, 502, 503, 504].includes(response.status)) {
+      if ([500, 502, 503, 504].includes(response.status)) {
         consecutiveErrors++; sourceErrors++;
         if (!batch.cursor && !batch.rows && reserved > 1) {
           const middle = Math.ceil(reserved / 2);
@@ -467,11 +464,7 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           queue.splice(Math.min(1, queue.length), 0, ...children);
         } else {
           batch.error_status = response.status;
-          const cooldown = rejectedContinuation ? 7 * 86400000 : 6 * 3600000;
-          batch.retry_after = new Date(now.getTime() + cooldown).toISOString();
-          if (rejectedContinuation) {
-            console.warn(`HTTP 400 resuming ${batch.id}. Saved cursor retained until retry after ${batch.retry_after}.`);
-          }
+          batch.retry_after = new Date(now.getTime() + 6 * 3600000).toISOString();
           if (!batch.refresh) for (let i = 0; i < batch.product_ids.length; i++) recordProgress(batch, i, { status: 'source_error_retry_pending' });
         }
         if (!batch.cursor && !batch.rows) {
@@ -489,9 +482,6 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
         }
         saveJson(statePath, state);
         if (consecutiveErrors >= 3) throw new Error('Three consecutive sales scopes failed upstream; pending work was retained.');
-        if (Number.isFinite(response.quotaRemaining) && response.quotaRemaining <= 0) {
-          state.stop_reason = 'provider_rate_or_quota_limit'; break;
-        }
         if (queue.length && requests < maxRequests) await wait(1000);
         continue;
       }
@@ -511,7 +501,12 @@ export async function collectSales(directory, products, { maxRequests = 50, maxU
           cursor: null, rows: 0, checked_at: captured.toISOString(), status: 'unmapped_query_id' }, true);
         delete state.batches[batch.id];
       } else {
-        if (response.status !== 200) throw new Error(`Public sales batch ${batch.id} returned HTTP ${response.status}; collection stopped without retries.`);
+        if (response.status !== 200) {
+          const { param, replacement } = response.payload?.error?.details ?? {};
+          const hint = [param, replacement].every(key => typeof key === 'string' && /^[a-z_]{1,64}$/i.test(key))
+            ? ` Provider requests ${replacement} instead of ${param}.` : '';
+          throw new Error(`Public sales batch ${batch.id} returned HTTP ${response.status}; collection stopped without retries.${hint}`);
+        }
         const rows = normalizeSales(response.payload, captured, 50 * reserved);
         let cursor = response.payload.data.next_cursor;
         successfulPages++;
