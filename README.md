@@ -25,7 +25,7 @@ plotted. Download the [chart data](reports/latest/sales-value.csv) or
 | 3 | Mewtwo | 2,415 | 880 |
 | 4 | Eevee | 2,030 | 1,041 |
 | 5 | Mew | 1,828 | 841 |
-| 6 | Articuno | 1,715 | 487 |
+| 6 | Articuno | 1,713 | 485 |
 | 7 | Charizard | 1,555 | 895 |
 | 8 | Meowth | 1,359 | 924 |
 | 9 | Zapdos | 975 | 406 |
